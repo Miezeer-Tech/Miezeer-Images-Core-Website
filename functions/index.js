@@ -4,6 +4,8 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
+const { onRequest } = require("firebase-functions/v2/https");
+const { Readable } = require('stream');
 
 // Initialize Firebase Admin
 admin.initializeApp();
@@ -11,6 +13,73 @@ const db = admin.firestore();
 
 const app = express();
 app.use(cors({ origin: true }));
+
+// --- Helper: Generate URL-friendly slug from name (Sync with Frontend) ---
+const generateSlug = (name) => {
+    if (!name) return '';
+    return name
+        .toLowerCase()
+        .replace(/[^a-z0-9\s-]/g, '') // Remove special characters
+        .replace(/\s+/g, '-')          // Replace spaces with hyphens
+        .replace(/-+/g, '-')           // Replace multiple hyphens with single
+        .trim();
+};
+
+// Proxy Download Route (v2)
+exports.proxyDownload = onRequest({ timeoutSeconds: 300, memory: "1GiB", maxInstances: 10 }, async (req, res) => {
+    const url = req.query.url;
+    const filename = req.query.filename;
+
+    // CORS headers
+    res.set('Access-Control-Allow-Origin', '*');
+    if (req.method === 'OPTIONS') {
+        res.set('Access-Control-Allow-Methods', 'GET');
+        res.set('Access-Control-Allow-Headers', 'Content-Type');
+        res.set('Access-Control-Max-Age', '3600');
+        res.status(204).send('');
+        return;
+    }
+
+    if (!url) {
+        console.error('[Proxy] Missing url parameter');
+        res.status(400).send('Missing url parameter');
+        return;
+    }
+
+    try {
+        console.log(`[Proxy V2] Start fetch: ${url}`);
+
+        const response = await fetch(url, {
+            headers: {
+                'User-Agent': 'Mozilla/5.0'
+            }
+        });
+
+        if (!response.ok) {
+            console.error(`[Proxy] Remote error: ${response.status}`);
+            res.status(response.status).send(`Remote error: ${response.status}`);
+            return;
+        }
+
+        const contentType = response.headers.get('content-type') || 'application/octet-stream';
+        const safeFilename = (filename || 'download').replace(/[^a-zA-Z0-9.\-_]/g, '_');
+
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+
+        if (response.body) {
+            Readable.fromWeb(response.body).pipe(res);
+        } else {
+            res.status(500).send("No response body");
+        }
+
+    } catch (error) {
+        console.error('[Proxy] Error:', error);
+        if (!res.headersSent) {
+            res.status(500).send(`Proxy failed: ${error.message}`);
+        }
+    }
+});
 
 // Settings Cache
 let settingsCache = {
@@ -67,22 +136,51 @@ app.get('/profile/:slug', async (req, res) => {
 
     try {
         const subjectsRef = db.collection('subjects');
+        let subject = null;
+
+        // 1. Try direct slug match (Fastest)
         const snapshot = await subjectsRef.where('slug', '==', slug).limit(1).get();
 
-        if (snapshot.empty) {
-            console.log(`[SEO] Profile not found: ${slug}`);
-            res.status(404);
-            // Fallback to default meta
+        if (!snapshot.empty) {
+            subject = snapshot.docs[0].data();
+            subject.id = snapshot.docs[0].id; // Ensure ID is present
         } else {
-            const subject = snapshot.docs[0].data();
-            const title = `${subject.name} - Miezeer Images`;
-            const description = subject.bio ? subject.bio.substring(0, 160) : `View the official portfolio of ${subject.name} on Miezeer Images.`;
-            const image = subject.avatar || 'https://miezeerimages.com/assets/default-avatar.png';
+            // 2. Fallback: Search all subjects for a generated slug match (Sync with Frontend)
+            // This is slower but necessary for legacy subjects without slugs stored in DB
+            console.log(`[SEO] Slug mismatch/missing for: ${slug}. Trying brute force fallback.`);
+            const allSnap = await subjectsRef.get();
+            for (const doc of allSnap.docs) {
+                const data = doc.data();
+                if (data.name && generateSlug(data.name) === slug) {
+                    subject = data;
+                    subject.id = doc.id;
+                    break;
+                }
+                // Also check by ID if slug is actually the ID
+                if (doc.id === slug) {
+                    subject = data;
+                    subject.id = doc.id;
+                    break;
+                }
+            }
+        }
 
-            // Inject Meta
-            html = html.replace('<title>Miezeer Images</title>', `<title>${title}</title>`);
+        if (!subject) {
+            console.log(`[SEO] Profile truly not found: ${slug}`);
+            // Still send indexHtml but without injected meta, 
+            // the React App will show its own 404 UI.
+            res.send(indexHtml);
+            return;
+        }
 
-            const metaTags = `
+        const title = `${subject.name} - Miezeer Images`;
+        const description = subject.bio ? subject.bio.substring(0, 160) : `View the official portfolio of ${subject.name} on Miezeer Images.`;
+        const image = subject.avatar || 'https://miezeerimages.com/assets/default-avatar.png';
+
+        // Inject Meta
+        html = html.replace('<title>Miezeer Images</title>', `<title>${title}</title>`);
+
+        const metaTags = `
         <meta name="description" content="${description.replace(/"/g, '&quot;')}">
         <meta property="og:title" content="${title.replace(/"/g, '&quot;')}">
         <meta property="og:description" content="${description.replace(/"/g, '&quot;')}">
@@ -93,10 +191,8 @@ app.get('/profile/:slug', async (req, res) => {
         <script>window.INITIAL_SETTINGS = ${JSON.stringify(settingsCache.data)};</script>
       `;
 
-            html = html.replace('</head>', `${metaTags}\n</head>`);
-            console.log(`[SEO] Injected tags for ${slug}`);
-        }
-
+        html = html.replace('</head>', `${metaTags}\n</head>`);
+        console.log(`[SEO] Injected tags for ${slug}`);
         res.send(html);
 
     } catch (error) {
@@ -110,4 +206,9 @@ app.get('*', (req, res) => {
     res.send(indexHtml);
 });
 
-exports.ssr = functions.https.onRequest(app);
+exports.ssr = onRequest({
+    timeoutSeconds: 30,
+    memory: "1GiB",
+    maxInstances: 10,
+    invoker: "public" // Explicitly make public to fix 403 Forbidden
+}, app);

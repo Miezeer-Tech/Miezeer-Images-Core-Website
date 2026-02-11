@@ -11,7 +11,8 @@ import {
     orderBy,
     getDoc,
     limit,
-    where
+    where,
+    onSnapshot
 } from 'firebase/firestore';
 
 /**
@@ -208,5 +209,30 @@ export const DataService = {
                 return [];
             }
         }
+    },
+
+    /**
+     * Real-time subscription to a resource
+     */
+    subscribe: (resource: string, callback: (data: any[]) => void, limitCount?: number) => {
+        const db = getDb();
+        if (!db) return () => { };
+
+        const colName = COLLECTION_MAP[resource] || resource;
+        let q = query(collection(db, colName), orderBy('createdAt', 'desc'));
+
+        if (limitCount) {
+            q = query(q, limit(limitCount));
+        }
+
+        return onSnapshot(q, (snapshot) => {
+            const results: any[] = [];
+            snapshot.forEach((doc) => {
+                results.push({ id: doc.id, ...doc.data() });
+            });
+            callback(results);
+        }, (error) => {
+            console.error(`DataService Subscribe Error [${resource}]:`, error);
+        });
     }
 };

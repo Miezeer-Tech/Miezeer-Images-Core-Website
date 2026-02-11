@@ -32,16 +32,23 @@ export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], 
    // Combine props images with fetched images (deduplicated)
    // If props images are provided, they take precedence (assuming they are fresher or managed by parent)
    // But if props are empty, use fetched.
-   const displayImages = images.length > 0 ? images : fetchedImages;
+   // Combine props images with fetched images
+   // If we have fetched full details, use them. Otherwise use props (which might be partial).
+   const displayImages = fetchedImages.length > 0 ? fetchedImages : images;
 
    useEffect(() => {
       const fetchMissingImages = async () => {
-         if (images.length === 0 && event.id) {
+         const reportedCount = event.imageCount || 0;
+         const currentCount = images.length;
+
+         // Fetch if we have no images OR if we have fewer than expected
+         if (event.id && (currentCount === 0 || (reportedCount > 0 && currentCount < reportedCount))) {
             setIsLoading(true);
             try {
                // Lazy load DataService to avoid circular deps if any
                const { DataService } = await import('../services/dataService');
                const result = await DataService.getByField<GalleryImage>('images', 'eventId', event.id);
+
                if (result && result.length > 0) {
                   console.log(`[EventDetails] Fetched ${result.length} images for event ${event.id}`);
                   setFetchedImages(result);
@@ -54,7 +61,7 @@ export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], 
          }
       };
       fetchMissingImages();
-   }, [event.id, images.length]);
+   }, [event.id, images.length, event.imageCount]);
 
    const handleLoadMore = () => {
       setVisibleCount(prev => prev + BATCH_SIZE);

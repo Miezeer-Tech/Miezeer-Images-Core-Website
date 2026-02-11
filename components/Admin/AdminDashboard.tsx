@@ -48,39 +48,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Fetch all data on mount
+  // Subscribe to all data on mount
   React.useEffect(() => {
-    const loadData = async () => {
-      setLoading(true);
-      try {
-        const [imgs, vids, evts, ints, cols, camps, txs, usrs, clms] = await Promise.all([
-          DataService.getAll<GalleryImage>('images'), // No limit
-          DataService.getAll<GalleryVideo>('videos'),
-          DataService.getAll<Event>('events'),
-          DataService.getAll<Interview>('interviews'),
-          DataService.getAll<Collection>('collections'),
-          DataService.getAll<Campaign>('campaigns'),
-          DataService.getAll<Transaction>('transactions'),
-          DataService.getAll<User>('users'),
-          ClaimService.getAllClaims()
-        ]);
+    setLoading(true);
+    const unsubscribers: (() => void)[] = [];
 
-        setImages(imgs);
-        setVideos(vids);
-        setEvents(evts);
-        setInterviews(ints);
-        setCollections(cols);
-        setCampaigns(camps);
-        setTransactions(txs);
-        setUsers(usrs);
-        setClaims(clms);
-      } catch (err) {
-        console.error("Admin Dashboard Fetch Error:", err);
-      } finally {
-        setLoading(false);
-      }
+    try {
+      unsubscribers.push(DataService.subscribe('images', (data) => setImages(data)));
+      unsubscribers.push(DataService.subscribe('videos', (data) => setVideos(data)));
+      unsubscribers.push(DataService.subscribe('events', (data) => setEvents(data)));
+      unsubscribers.push(DataService.subscribe('interviews', (data) => setInterviews(data)));
+      unsubscribers.push(DataService.subscribe('collections', (data) => setCollections(data)));
+      unsubscribers.push(DataService.subscribe('campaigns', (data) => setCampaigns(data)));
+      unsubscribers.push(DataService.subscribe('transactions', (data) => setTransactions(data)));
+      unsubscribers.push(DataService.subscribe('users', (data) => setUsers(data)));
+      unsubscribers.push(DataService.subscribe('claims', (data) => setClaims(data)));
+
+      setLoading(false);
+    } catch (err) {
+      console.error("Admin Dashboard Listener Error:", err);
+      setLoading(false);
+    }
+
+    return () => {
+      unsubscribers.forEach(unsub => unsub());
     };
-    loadData();
   }, []);
 
   const handleApproveClaim = async (id: string) => {
@@ -118,34 +110,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
   ];
 
   const completedTransactions = transactions.filter(t => t.status === 'Completed');
-  const totalRevenue = completedTransactions.reduce((acc, curr) => acc + Number(curr.amount), 0);
-  const totalDownloads = completedTransactions.length;
+  const totalRevenue = completedTransactions.reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
+  const totalDownloads = images.reduce((acc, img) => acc + (img.downloads || 0), 0) +
+    videos.reduce((acc, vid) => acc + (vid.downloads || 0), 0);
   const pendingClaims = claims.filter(c => c.status === 'Pending').length;
   const totalUsers = users.length;
   const activeUsers = users.filter(u => u.status === 'Active').length;
 
-  const downloadCounts: Record<string, number> = {};
-  completedTransactions.forEach(t => {
-    downloadCounts[t.itemId] = (downloadCounts[t.itemId] || 0) + 1;
-  });
-
-  const topDownloads = Object.entries(downloadCounts)
-    .sort(([, a], [, b]) => b - a)
+  const topDownloads = [...images, ...videos]
+    .filter(item => (item.downloads || 0) > 0)
+    .sort((a, b) => (b.downloads || 0) - (a.downloads || 0))
     .slice(0, 5)
-    .map(([id, count]) => {
-      const img = images.find(i => i.id === id);
-      const vid = videos.find(v => v.id === id);
-      if (!img && !vid) return null;
-
+    .map(item => {
+      const isImg = 'optimizedUrl' in item || !item.url.includes('.mp4');
       return {
-        id,
-        title: img?.title || vid?.title || 'Unknown Asset',
-        thumbnail: img?.optimizedUrl || img?.url || vid?.thumbnail || '',
-        type: img ? 'Image' : 'Video',
-        count
+        id: item.id,
+        title: item.title,
+        thumbnail: isImg ? (item as GalleryImage).optimizedUrl || item.url : (item as any).thumbnail || '',
+        type: isImg ? 'Image' : 'Video',
+        count: item.downloads || 0
       };
-    })
-    .filter(item => item !== null) as any[];
+    }) as any[];
 
   const stats = {
     totalImages: images.length + videos.length,

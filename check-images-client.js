@@ -16,23 +16,42 @@ const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
 async function check() {
-    console.log("Fetching images from miezeer-images-c23fd...");
+    console.log("Fetching events...");
     try {
-        const snap = await getDocs(collection(db, "images"));
-        console.log(`Found ${snap.size} images.`);
-        if (snap.size > 0) {
-            console.log("First 3 images:");
-            snap.docs.slice(0, 3).forEach(doc => {
-                const data = doc.data();
-                console.log(`- ID: ${doc.id}, Title: ${data.title}, URL: ${data.url}, Optimized: ${data.optimizedUrl}`);
-            });
-        } else {
-            console.log("Collection is empty.");
-        }
-
-        console.log("\nChecking other collections:");
         const eventsSnap = await getDocs(collection(db, "events"));
-        console.log(`Events: ${eventsSnap.size}`);
+        const events = eventsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+        const malikEvent = events.find(e => e.title && e.title.includes("Malik"));
+
+        if (malikEvent) {
+            console.log(`\nFound Event: "${malikEvent.title}"`);
+            console.log(`Event ID: ${malikEvent.id}`);
+            console.log(`Reported Image Count: ${malikEvent.imageCount}`);
+
+            console.log("\nFetching images linked to this event...");
+            const imagesSnap = await getDocs(collection(db, "images"));
+            const allImages = imagesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+            const linkedImages = allImages.filter(img => img.eventId === malikEvent.id);
+            console.log(`Found ${linkedImages.length} images linked to event ${malikEvent.id}`);
+
+            if (linkedImages.length < 10) {
+                console.log("\nFirst few linked images:");
+                linkedImages.forEach(img => console.log(`- ${img.id}: ${img.title} (${img.url})`));
+
+                console.log("\nSearching for unlinked images with matching keywords...");
+                const potentialMatches = allImages.filter(img =>
+                    (img.title && img.title.toLowerCase().includes("malik")) ||
+                    (img.category && img.category.toLowerCase().includes("event"))
+                ).slice(0, 10);
+
+                console.log(`Found ${potentialMatches.length} potential matches (by keyword):`);
+                potentialMatches.forEach(img => console.log(`- ${img.id}: ${img.title} (EventID: ${img.eventId})`));
+            }
+
+        } else {
+            console.log("Malik Yusef event not found.");
+        }
 
     } catch (e) {
         console.error("Error fetching data:", e);

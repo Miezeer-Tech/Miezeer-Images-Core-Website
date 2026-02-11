@@ -67,31 +67,42 @@ const generateSlug = (name: string): string => {
 };
 
 // --- Route Wrappers for ID Lookup ---
-const EventDetailsWrapper = ({ events, images, onImageClick, subjects, navigate }: any) => {
+const EventDetailsWrapper = ({ events, images, onImageClick, subjects, navigate, isDataLoaded }: any) => {
   const { slug } = useParams();
   const event = events.find((e: Event) => e.slug === slug || e.id === slug);
-  if (!event) return <div className="text-center py-20 text-gray-500">Event loading or not found...</div>;
-  return <EventDetails event={event} images={images.filter((i: GalleryImage) => i.eventId === event.id)} onBack={() => navigate(-1)} onImageClick={onImageClick} subjects={subjects} />;
+
+  if (!isDataLoaded && !event) return <LoadingFallback />;
+  if (isDataLoaded && !event) return <div className="text-center py-20 text-gray-500">Event not found.</div>;
+
+  return event ? <EventDetails event={event} images={images.filter((i: GalleryImage) => i.eventId === event.id)} onBack={() => navigate(-1)} onImageClick={onImageClick} subjects={subjects} /> : null;
 };
 
-const InterviewDetailsWrapper = ({ interviews, videos, onVideoClick, navigate }: any) => {
+const InterviewDetailsWrapper = ({ interviews, videos, onVideoClick, navigate, isDataLoaded }: any) => {
   const { slug } = useParams();
   const interview = interviews.find((i: Interview) => i.slug === slug || i.id === slug);
-  if (!interview) return <div className="text-center py-20 text-gray-500">Interview loading or not found...</div>;
-  return <InterviewDetails interview={interview} videos={videos.filter((v: GalleryVideo) => v.eventId === interview.id)} onBack={() => navigate(-1)} onVideoClick={onVideoClick} />;
+
+  if (!isDataLoaded && !interview) return <LoadingFallback />;
+  if (isDataLoaded && !interview) return <div className="text-center py-20 text-gray-500">Interview not found.</div>;
+
+  return interview ? <InterviewDetails interview={interview} videos={videos.filter((v: GalleryVideo) => v.eventId === interview.id)} onBack={() => navigate(-1)} onVideoClick={onVideoClick} /> : null;
 };
 
-const CollectionDetailsWrapper = ({ collections, images, onImageClick, subjects, navigate }: any) => {
+const CollectionDetailsWrapper = ({ collections, images, onImageClick, subjects, navigate, isDataLoaded }: any) => {
   const { id } = useParams();
   const collection = collections.find((c: Collection) => c.id === id);
-  if (!collection) return <div className="text-center py-20 text-gray-500">Collection loading or not found...</div>;
-  return <CollectionDetails collection={collection} images={images.filter((i: GalleryImage) => i.collectionId === collection.id)} onBack={() => navigate(-1)} onImageClick={onImageClick} subjects={subjects} />;
+
+  if (!isDataLoaded && !collection) return <LoadingFallback />;
+  if (isDataLoaded && !collection) return <div className="text-center py-20 text-gray-500">Collection not found.</div>;
+
+  return collection ? <CollectionDetails collection={collection} images={images.filter((i: GalleryImage) => i.collectionId === collection.id)} onBack={() => navigate(-1)} onImageClick={onImageClick} subjects={subjects} /> : null;
 };
 
-const SubjectProfileWrapper = ({ subjects, images, videos, onImageClick, onVideoClick, onClaim, onEdit, user, navigate }: any) => {
+const SubjectProfileWrapper = ({ subjects, images, videos, onImageClick, onVideoClick, onClaim, onEdit, user, navigate, isDataLoaded }: any) => {
   const { slug } = useParams();
   const subject = subjects.find((s: Subject) => s.slug === slug || s.id === slug);
-  if (!subject) return <div className="text-center py-20 text-gray-500">Profile loading or not found...</div>;
+
+  if (!isDataLoaded && !subject) return <LoadingFallback />;
+  if (isDataLoaded && !subject) return <div className="text-center py-20 text-gray-500">Profile not found.</div>;
 
   // Pass a wrapper to onClaim/onEdit that knows the current subject
   const handleClaim = () => onClaim(subject);
@@ -126,9 +137,11 @@ const SubjectProfileWrapper = ({ subjects, images, videos, onImageClick, onVideo
   );
 };
 
-const SearchWrapper = ({ images, subjects, onImageClick, onSubjectClick }: any) => {
+const SearchWrapper = ({ images, subjects, onImageClick, onSubjectClick, isDataLoaded }: any) => {
   const location = useLocation();
   const query = new URLSearchParams(location.search).get('q') || '';
+
+  if (!isDataLoaded && images.length === 0 && subjects.length === 0) return <LoadingFallback />;
 
   const filteredImages = images.filter((i: GalleryImage) =>
     i.title.toLowerCase().includes(query.toLowerCase()) ||
@@ -149,6 +162,7 @@ export const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
 
   // --- Data State ---
+  const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [images, setImages] = useState<GalleryImage[]>([]);
   const [videos, setVideos] = useState<GalleryVideo[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
@@ -264,58 +278,57 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // --- Immediate Data Fetching (Critical for LCP) ---
+  // --- Real-time Settings & Stats (Critical for Dashboard & LCP) ---
   useEffect(() => {
-    const fetchSettings = async () => {
+    let unsubscribe: () => void;
+
+    const setupSettingsListener = async () => {
       try {
         // Lazy load firebase parts for settings
         const { initializeFirebase, getDb } = await import('./services/firebase');
-        const { doc, getDoc } = await import('firebase/firestore');
+        const { doc, onSnapshot } = await import('firebase/firestore');
 
         await initializeFirebase(); // Ensure DB is ready
         const db = getDb();
-        const settDoc = await getDoc(doc(db, 'settings', 'global_stats'));
+        if (!db) return;
 
-        if (settDoc.exists()) {
-          const data = settDoc.data();
-          console.log('[Settings Load] Raw Firebase data:', JSON.stringify(data));
-          const loadedSettings = {
-            heroTitle: data.heroTitle,
-            heroSubtitle: data.heroSubtitle,
-            heroImage: data.heroImage,
-            eventsImage: data.eventsImage,
-            interviewsImage: data.interviewsImage,
-            totalSiteViews: data.totalSiteViews
-          } as SiteSettings;
-          setSettings(loadedSettings);
-        } else {
-          console.warn("[Settings Load] Settings document not found. Using defaults.");
-          setSettings({
-            heroTitle: "Miezeer Images",
-            heroSubtitle: "Premium Stock Media & Editorial Coverage",
-            heroImage: "",
-            eventsImage: "",
-            interviewsImage: "",
-            totalSiteViews: 0
-          });
-        }
-      } catch (err) {
-        console.error("[Settings Load] Failed to load settings. Using defaults.", err);
-        setSettings({
-          heroTitle: "Miezeer Images",
-          heroSubtitle: "Premium Stock Media & Editorial Coverage",
-          heroImage: "",
-          eventsImage: "",
-          interviewsImage: "",
-          totalSiteViews: 0
+        unsubscribe = onSnapshot(doc(db, 'settings', 'global_stats'), (snapshot) => {
+          if (snapshot.exists()) {
+            const data = snapshot.data();
+            // console.log('[Settings Update] Live content received');
+            const loadedSettings = {
+              heroTitle: data.heroTitle,
+              heroSubtitle: data.heroSubtitle,
+              heroImage: data.heroImage,
+              eventsImage: data.eventsImage,
+              interviewsImage: data.interviewsImage,
+              totalSiteViews: data.totalSiteViews
+            } as SiteSettings;
+            setSettings(loadedSettings);
+          } else {
+            console.warn("[Settings Listener] Settings document not found. Using defaults.");
+            setSettings({
+              heroTitle: "Miezeer Images",
+              heroSubtitle: "Premium Stock Media & Editorial Coverage",
+              heroImage: "",
+              eventsImage: "",
+              interviewsImage: "",
+              totalSiteViews: 0
+            });
+          }
+        }, (err) => {
+          console.error("[Settings Listener] Update failed:", err);
         });
+      } catch (err) {
+        console.error("[Settings Init] Failed to start listener:", err);
       }
     };
 
-    // Only fetch if NOT injected (client-side fallback)
-    if (!(window as any).INITIAL_SETTINGS) {
-      fetchSettings();
-    }
+    setupSettingsListener();
+
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
   }, []);
 
   // ... Data Initialization ...
@@ -359,8 +372,11 @@ export const App: React.FC = () => {
           { id: '3', name: 'Technology', slug: 'technology' }
         ]);
 
+        setIsDataLoaded(true);
+
       } catch (err) {
         console.error("Initialization Error:", err);
+        setIsDataLoaded(true); // Even on error, we stop loading
       }
     };
 
@@ -377,7 +393,18 @@ export const App: React.FC = () => {
     window.scrollTo(0, 0);
 
     if (view === 'search') {
-      navigate(`/search?q=${encodeURIComponent(data || '')}`);
+      const query = (data || '').trim();
+
+      // Check if it's a profile URL (e.g. https://miezeerimages.com/profile/erin-mcclain)
+      if (query.includes('/profile/')) {
+        const slug = query.split('/profile/')[1]?.split('?')[0];
+        if (slug) {
+          navigate(`/profile/${slug}`);
+          return;
+        }
+      }
+
+      navigate(`/search?q=${encodeURIComponent(query)}`);
       return;
     }
 
@@ -386,7 +413,7 @@ export const App: React.FC = () => {
       if (view === 'event-details') navigate(`/events/${data.slug || generateSlug(data.title) || data.id}`);
       else if (view === 'interview-details') navigate(`/interviews/${data.slug || generateSlug(data.title) || data.id}`);
       else if (view === 'collection-details') navigate(`/collections/${data.id}`);
-      else if (view === 'subject-profile') navigate(`/profile/${data.slug || data.id}`);
+      else if (view === 'subject-profile') navigate(`/profile/${data.slug || generateSlug(data.name) || data.id}`);
       return;
     }
 
@@ -754,19 +781,19 @@ export const App: React.FC = () => {
               <Collections collections={collections} onCollectionClick={(c) => handleNavigation('collection-details', c)} />
             } />
             <Route path="/collections/:id" element={
-              <CollectionDetailsWrapper collections={collections} images={images} onImageClick={(img) => handleOpenLightbox(img)} subjects={subjects} navigate={navigate} />
+              <CollectionDetailsWrapper collections={collections} images={images} onImageClick={(img) => handleOpenLightbox(img)} subjects={subjects} navigate={navigate} isDataLoaded={isDataLoaded} />
             } />
             <Route path="/events" element={
               <EventsGrid events={events} images={images} subjects={subjects} onEventClick={(e) => handleNavigation('event-details', e)} />
             } />
             <Route path="/events/:slug" element={
-              <EventDetailsWrapper events={events} images={images} onImageClick={(img) => handleOpenLightbox(img)} subjects={subjects} navigate={navigate} />
+              <EventDetailsWrapper events={events} images={images} onImageClick={(img) => handleOpenLightbox(img)} subjects={subjects} navigate={navigate} isDataLoaded={isDataLoaded} />
             } />
             <Route path="/interviews" element={
               <InterviewsGallery interviews={interviews} onInterviewClick={(i) => handleNavigation('interview-details', i)} />
             } />
             <Route path="/interviews/:slug" element={
-              <InterviewDetailsWrapper interviews={interviews} videos={videos} onVideoClick={handleOpenVideo} navigate={navigate} />
+              <InterviewDetailsWrapper interviews={interviews} videos={videos} onVideoClick={handleOpenVideo} navigate={navigate} isDataLoaded={isDataLoaded} />
             } />
             <Route path="/profile/:slug" element={
               <SubjectProfileWrapper
@@ -779,10 +806,11 @@ export const App: React.FC = () => {
                 onEdit={(sub: Subject) => { setActiveSubject(sub); setIsEditSubjectModalOpen(true); }}
                 user={user}
                 navigate={navigate}
+                isDataLoaded={isDataLoaded}
               />
             } />
             <Route path="/search" element={
-              <SearchWrapper images={images} subjects={subjects} onImageClick={(img: GalleryImage) => handleOpenLightbox(img)} onSubjectClick={(s: Subject) => handleNavigation('subject-profile', s)} />
+              <SearchWrapper images={images} subjects={subjects} onImageClick={(img: GalleryImage) => handleOpenLightbox(img)} onSubjectClick={(s: Subject) => handleNavigation('subject-profile', s)} isDataLoaded={isDataLoaded} />
             } />
             <Route path="/cart" element={
               <CartView
