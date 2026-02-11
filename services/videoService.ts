@@ -1,63 +1,65 @@
 
-import { db } from './firebase';
+import { getDb } from './firebase';
 import { collection, query, where, orderBy, getDocs } from 'firebase/firestore';
 import { GalleryVideo } from '../types';
 
 export const VideoService = {
-  getVideos: async (category?: string, search?: string, sort?: string): Promise<GalleryVideo[]> => {
-    
-    const constraints: any[] = [];
-    let performClientSort = false;
-    
-    if (category && category !== 'All') {
-        constraints.push(where('category', '==', category));
-        // Firestore requires a composite index if we filter by one field and sort by another.
-        // To prevent errors without manual index creation, we skip server-side sorting here and do it in memory.
-        performClientSort = true;
-    } else {
-        // If no category filter (or 'All'), we can safely sort by createdAt on the server
-        if (sort === 'Oldest') {
-            constraints.push(orderBy('createdAt', 'asc'));
+    getVideos: async (category?: string, search?: string, sort?: string): Promise<GalleryVideo[]> => {
+
+        const constraints: any[] = [];
+        let performClientSort = false;
+
+        if (category && category !== 'All') {
+            constraints.push(where('category', '==', category));
+            // Firestore requires a composite index if we filter by one field and sort by another.
+            // To prevent errors without manual index creation, we skip server-side sorting here and do it in memory.
+            performClientSort = true;
         } else {
-            constraints.push(orderBy('createdAt', 'desc'));
-        }
-    }
-
-    // Note: Firestore does not support 'ILike' text search natively.
-    
-    const q = query(collection(db, 'videos'), ...constraints);
-    
-    try {
-        const snapshot = await getDocs(q);
-        let results: GalleryVideo[] = [];
-        
-        snapshot.forEach((doc) => {
-            results.push({ id: doc.id, ...doc.data() } as GalleryVideo);
-        });
-
-        // Client-side text search (Firestore limitation workaround)
-        if (search) {
-            const lowerSearch = search.toLowerCase();
-            results = results.filter(v => 
-                v.title.toLowerCase().includes(lowerSearch) || 
-                (v.description && v.description.toLowerCase().includes(lowerSearch))
-            );
+            // If no category filter (or 'All'), we can safely sort by createdAt on the server
+            if (sort === 'Oldest') {
+                constraints.push(orderBy('createdAt', 'asc'));
+            } else {
+                constraints.push(orderBy('createdAt', 'desc'));
+            }
         }
 
-        // Apply sort if we couldn't do it on the server
-        if (performClientSort) {
-            results.sort((a, b) => {
-                const dateA = a.createdAt || 0;
-                const dateB = b.createdAt || 0;
-                return sort === 'Oldest' ? dateA - dateB : dateB - dateA;
+        // Note: Firestore does not support 'ILike' text search natively.
+        const db = getDb();
+        if (!db) return [];
+
+        const q = query(collection(db, 'videos'), ...constraints);
+
+        try {
+            const snapshot = await getDocs(q);
+            let results: GalleryVideo[] = [];
+
+            snapshot.forEach((doc) => {
+                results.push({ id: doc.id, ...doc.data() } as GalleryVideo);
             });
+
+            // Client-side text search (Firestore limitation workaround)
+            if (search) {
+                const lowerSearch = search.toLowerCase();
+                results = results.filter(v =>
+                    v.title.toLowerCase().includes(lowerSearch) ||
+                    (v.description && v.description.toLowerCase().includes(lowerSearch))
+                );
+            }
+
+            // Apply sort if we couldn't do it on the server
+            if (performClientSort) {
+                results.sort((a, b) => {
+                    const dateA = a.createdAt || 0;
+                    const dateB = b.createdAt || 0;
+                    return sort === 'Oldest' ? dateA - dateB : dateB - dateA;
+                });
+            }
+
+            return results;
+
+        } catch (error) {
+            console.error("Video Fetch Error:", error);
+            return [];
         }
-
-        return results;
-
-    } catch (error) {
-        console.error("Video Fetch Error:", error);
-        return [];
     }
-  }
 };

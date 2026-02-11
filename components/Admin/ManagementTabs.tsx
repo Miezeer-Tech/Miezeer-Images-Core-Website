@@ -74,12 +74,12 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
     const handleFileUpload = async (file: File, fieldName: string) => {
         if (!file) return;
         setUploadingField(fieldName);
-        
+
         try {
             let fileToUpload = file;
             if (file.type.startsWith('image/')) {
-                 const compressed = await compressImage(file, { maxWidth: 1200, outputFormat: 'image/webp' });
-                 fileToUpload = compressed.file;
+                const compressed = await compressImage(file, { maxWidth: 1200, outputFormat: 'image/webp' });
+                fileToUpload = compressed.file;
             }
             const url = await uploadToFirebase(fileToUpload, 'images');
             setFormData((prev: any) => ({ ...prev, [fieldName]: url }));
@@ -114,7 +114,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                     const created = await DataService.create('subjects', payload);
                     setters.setSubjects([created as Subject, ...data.subjects]);
                 }
-            } 
+            }
             else if (tab === 'image-events') {
                 const payload = {
                     title: formData.title,
@@ -122,7 +122,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                     location: formData.location || '',
                     description: formData.description,
                     coverImage: formData.coverImage,
-                    slug: formData.slug || formData.title.toLowerCase().replace(/ /g, '-'),
+                    slug: formData.slug || formData.title.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').trim(),
                     imageCount: formData.imageCount || 0
                 };
                 if (editingId) {
@@ -134,12 +134,12 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                 }
             }
             else if (tab === 'interview-events') {
-                 const payload = {
+                const payload = {
                     title: formData.title,
                     date: formData.date,
                     description: formData.description,
                     coverImage: formData.coverImage,
-                    slug: formData.slug || formData.title.toLowerCase().replace(/ /g, '-'),
+                    slug: formData.slug || formData.title.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').trim(),
                     videoCount: formData.videoCount || 0
                 };
                 if (editingId) {
@@ -219,7 +219,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
 
     const handleBulkUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (!e.target.files || !managedItem) return;
-        
+
         const files = Array.from(e.target.files) as File[];
         if (files.length === 0) return;
 
@@ -317,10 +317,10 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
         if (!confirm('Delete this item?')) return;
         const resource = tab === 'image-events' ? 'images' : 'videos';
         await DataService.delete(resource, itemId);
-        
+
         if (tab === 'image-events') {
             setters.setImages(data.images.filter(img => img.id !== itemId));
-            
+
             // Update Event Count
             if (managedItem) {
                 const currentCount = (managedItem as Event).imageCount || 0;
@@ -331,8 +331,8 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
             }
         } else {
             setters.setVideos(data.videos.filter(vid => vid.id !== itemId));
-             // Update Interview Count
-             if (managedItem) {
+            // Update Interview Count
+            if (managedItem) {
                 const currentCount = (managedItem as Interview).videoCount || 0;
                 const newCount = Math.max(0, currentCount - 1);
                 setManagedItem({ ...(managedItem as Interview), videoCount: newCount });
@@ -382,7 +382,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
     const filterData = (items: any[]) => {
         if (!search) return items;
         const lowerSearch = search.toLowerCase();
-        return items.filter(item => 
+        return items.filter(item =>
             (item.title && item.title.toLowerCase().includes(lowerSearch)) ||
             (item.name && item.name.toLowerCase().includes(lowerSearch)) ||
             (item.email && item.email.toLowerCase().includes(lowerSearch))
@@ -395,7 +395,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
 
     // View: Managed Content
     if (managedItem) {
-        const associatedItems = tab === 'image-events' 
+        const associatedItems = tab === 'image-events'
             ? data.images.filter(img => img.eventId === managedItem.id)
             : data.videos.filter(vid => vid.eventId === managedItem.id);
 
@@ -440,14 +440,14 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                 </div>
                             )}
                             <div className="absolute inset-0 bg-black/80 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                                <button 
-                                    onClick={() => setEditingAsset({...item, taggedSubjects: item.taggedSubjects || []})}
+                                <button
+                                    onClick={() => setEditingAsset({ ...item, taggedSubjects: item.taggedSubjects || [] })}
                                     className="p-2 bg-white/20 hover:bg-white/40 text-white rounded-full transition-colors backdrop-blur-md"
                                     title="Edit Details"
                                 >
                                     <Edit2 size={18} />
                                 </button>
-                                <button 
+                                <button
                                     onClick={() => handleRemoveContent(item.id)}
                                     className="p-2 bg-red-500/20 text-red-400 rounded-full hover:bg-red-500/40 transition-colors backdrop-blur-md"
                                     title="Delete"
@@ -469,28 +469,28 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                             <form onSubmit={handleAssetSave} className="space-y-4">
                                 <div>
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Title</label>
-                                    <input 
-                                        type="text" 
-                                        value={editingAsset.title} 
-                                        onChange={e => setEditingAsset({...editingAsset, title: e.target.value})} 
-                                        className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" 
+                                    <input
+                                        type="text"
+                                        value={editingAsset.title}
+                                        onChange={e => setEditingAsset({ ...editingAsset, title: e.target.value })}
+                                        className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none"
                                     />
                                 </div>
-                                
+
                                 <div>
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2 flex items-center justify-between">
                                         <span>Tag People</span>
                                         <span className="text-[10px] text-gray-400">{editingAsset.taggedSubjects?.length || 0} Selected</span>
                                     </label>
-                                    
+
                                     <div className="mb-2 relative">
                                         <Search className="absolute left-3 top-2.5 text-gray-500" size={14} />
-                                        <input 
-                                            type="text" 
-                                            placeholder="Search profiles..." 
-                                            value={subjectSearch} 
-                                            onChange={(e) => setSubjectSearch(e.target.value)} 
-                                            className="w-full bg-black/20 border border-white/10 rounded-lg pl-9 pr-3 py-2 text-xs text-white focus:border-primary outline-none" 
+                                        <input
+                                            type="text"
+                                            placeholder="Search profiles..."
+                                            value={subjectSearch}
+                                            onChange={(e) => setSubjectSearch(e.target.value)}
+                                            className="w-full bg-black/20 border border-white/10 rounded-lg pl-9 pr-3 py-2 text-xs text-white focus:border-primary outline-none"
                                         />
                                     </div>
 
@@ -498,9 +498,9 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                         {filteredSubjects.length > 0 ? filteredSubjects.map((subject: Subject) => {
                                             const isTagged = (editingAsset.taggedSubjects || []).includes(subject.id);
                                             return (
-                                                <div 
-                                                    key={subject.id} 
-                                                    onClick={() => toggleAssetTag(subject.id)} 
+                                                <div
+                                                    key={subject.id}
+                                                    onClick={() => toggleAssetTag(subject.id)}
                                                     className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer transition-colors ${isTagged ? 'bg-primary/20 border border-primary/20' : 'hover:bg-white/5 border border-transparent'}`}
                                                 >
                                                     <div className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${isTagged ? 'bg-primary border-primary' : 'border-gray-500'}`}>
@@ -533,27 +533,27 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
 
     return (
         <div className="space-y-6 animate-fade-in">
-             <div className="flex justify-between items-center">
+            <div className="flex justify-between items-center">
                 <div className="relative flex-1 max-w-md">
-                     <div className="relative">
+                    <div className="relative">
                         <Search className="absolute left-3 top-2.5 text-gray-500 z-10" size={18} />
-                        <input 
-                            type="text" 
-                            placeholder="Search records..." 
+                        <input
+                            type="text"
+                            placeholder="Search records..."
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             className="w-full bg-surface border border-white/10 rounded-xl pl-10 pr-4 py-2 text-white focus:outline-none focus:border-primary relative z-0"
                         />
-                     </div>
-                 </div>
-                 {(tab !== 'claims') && (
-                    <button 
+                    </div>
+                </div>
+                {(tab !== 'claims') && (
+                    <button
                         onClick={() => handleOpenModal()}
                         className="bg-primary hover:bg-green-500 text-black font-bold px-6 py-2 rounded-xl flex items-center gap-2 transition-colors shadow-lg shadow-primary/20 ml-4"
                     >
                         <Plus size={18} /> New Item
                     </button>
-                 )}
+                )}
             </div>
 
             <div className="bg-surface border border-white/5 rounded-2xl overflow-hidden">
@@ -577,7 +577,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                         {item.isClaimed ? (
                                             <div className="flex items-center gap-2">
                                                 <span className="text-green-400 text-xs font-bold uppercase tracking-widest">Verified</span>
-                                                <button 
+                                                <button
                                                     onClick={() => handleRevokeProfile(item.id)}
                                                     className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg transition-colors border border-red-500/20 opacity-0 group-hover:opacity-100"
                                                     title="Revoke Verification"
@@ -589,7 +589,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                             <span className="text-gray-500 text-xs">Unclaimed</span>
                                         )}
                                     </td>
-                                    <td className="p-4 text-right"><div className="flex items-center justify-end gap-2"><button onClick={() => setters.onViewSubject(item)} className="p-2 hover:bg-white/10 rounded-lg text-primary"><UserIcon size={16} /></button><button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white"><Edit2 size={16} /></button><button onClick={() => handleDelete(item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-red-400"><Trash2 size={16} /></button></div></td>
+                                    <td className="p-4 text-right"><div className="flex items-center justify-end gap-2"><button onClick={() => setters.onViewSubject(item)} className="p-2 hover:bg-white/10 rounded-lg text-primary" aria-label="View Profile"><UserIcon size={16} /></button><button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white" aria-label="Edit Subject"><Edit2 size={16} /></button><button onClick={() => handleDelete(item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-red-400" aria-label="Delete Subject"><Trash2 size={16} /></button></div></td>
                                 </tr>
                             );
                             if (tab === 'image-events' || tab === 'interview-events') return (
@@ -600,8 +600,8 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                     <td className="p-4 text-right">
                                         <div className="flex items-center justify-end gap-2">
                                             <button onClick={() => setManagedItem(item)} className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-xs font-bold text-primary transition-colors">Manage Content</button>
-                                            <button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white"><Edit2 size={16} /></button>
-                                            <button onClick={() => handleDelete(item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-gray-400 hover:text-red-400"><Trash2 size={16} /></button>
+                                            <button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white" aria-label="Edit Event"><Edit2 size={16} /></button>
+                                            <button onClick={() => handleDelete(item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-gray-400 hover:text-red-400" aria-label="Delete Event"><Trash2 size={16} /></button>
                                         </div>
                                     </td>
                                 </tr>
@@ -615,11 +615,10 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                         </div>
                                     </td>
                                     <td className="p-4">
-                                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-widest ${
-                                            item.role === 'Admin' ? 'bg-red-500/10 text-red-400 border border-red-500/20' :
+                                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-widest ${item.role === 'Admin' ? 'bg-red-500/10 text-red-400 border border-red-500/20' :
                                             item.role === 'Contributor' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' :
-                                            'bg-white/10 text-gray-400 border border-white/10'
-                                        }`}>
+                                                'bg-white/10 text-gray-400 border border-white/10'
+                                            }`}>
                                             {item.role}
                                         </span>
                                     </td>
@@ -631,8 +630,8 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                     <td className="p-4 text-gray-500 text-xs">{item.status || 'Active'}</td>
                                     <td className="p-4 text-right">
                                         <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white" title="Edit User"><Edit2 size={16} /></button>
-                                            <button onClick={() => handleDelete(item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-red-400" title="Delete Account"><Trash2 size={16} /></button>
+                                            <button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white" title="Edit User" aria-label="Edit User"><Edit2 size={16} /></button>
+                                            <button onClick={() => handleDelete(item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-red-400" title="Delete Account" aria-label="Delete User"><Trash2 size={16} /></button>
                                         </div>
                                     </td>
                                 </tr>
@@ -651,8 +650,8 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                             </div>
                                         ) : item.status === 'Approved' ? (
                                             <div className="flex items-center justify-end gap-2">
-                                                <button 
-                                                    onClick={() => setters.onRejectClaim(item.id)} 
+                                                <button
+                                                    onClick={() => setters.onRejectClaim(item.id)}
                                                     className="px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 rounded-lg text-xs font-bold transition-all"
                                                     title="Revoke Verification"
                                                 >
@@ -677,7 +676,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                             <h2 className="text-lg font-bold text-white">{editingId ? 'Edit' : 'New'} Item</h2>
                             <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-white"><X size={20} /></button>
                         </div>
-                        
+
                         <form onSubmit={handleSave} className="p-6 space-y-4">
                             {tab === 'profiles' && (
                                 <>
@@ -686,13 +685,13 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                             {formData.avatar ? <img src={formData.avatar} className="w-full h-full object-cover" /> : <div className="flex items-center justify-center w-full h-full text-gray-500"><UserIcon /></div>}
                                             <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" onChange={(e) => handleFileUpload(e.target.files![0], 'avatar')} />
                                         </div>
-                                        <div className="flex-1"><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Name</label><input required type="text" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
+                                        <div className="flex-1"><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Name</label><input required type="text" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
                                     </div>
-                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Role</label><input type="text" value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
-                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Bio</label><textarea value={formData.bio} onChange={(e) => setFormData({...formData, bio: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary h-24 resize-none" /></div>
+                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Role</label><input type="text" value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
+                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Bio</label><textarea value={formData.bio} onChange={(e) => setFormData({ ...formData, bio: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary h-24 resize-none" /></div>
                                     <div className="grid grid-cols-2 gap-4">
-                                         <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Instagram</label><input type="text" value={formData.socials?.instagram} onChange={(e) => setFormData({...formData, socials: {...formData.socials, instagram: e.target.value}})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
-                                         <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Twitter</label><input type="text" value={formData.socials?.twitter} onChange={(e) => setFormData({...formData, socials: {...formData.socials, twitter: e.target.value}})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
+                                        <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Instagram</label><input type="text" value={formData.socials?.instagram} onChange={(e) => setFormData({ ...formData, socials: { ...formData.socials, instagram: e.target.value } })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
+                                        <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Twitter</label><input type="text" value={formData.socials?.twitter} onChange={(e) => setFormData({ ...formData, socials: { ...formData.socials, twitter: e.target.value } })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
                                     </div>
                                 </>
                             )}
@@ -705,20 +704,20 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                             <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" onChange={(e) => handleFileUpload(e.target.files![0], 'coverImage')} />
                                         </div>
                                     </div>
-                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Title</label><input required type="text" value={formData.title} onChange={(e) => setFormData({...formData, title: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
+                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Title</label><input required type="text" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
                                     <div className="grid grid-cols-2 gap-4">
                                         <div>
                                             <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Date</label>
-                                            <input 
-                                                type="date" 
-                                                value={formData.date} 
-                                                onChange={(e) => setFormData({...formData, date: e.target.value})} 
-                                                className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary [color-scheme:dark]" 
+                                            <input
+                                                type="date"
+                                                value={formData.date}
+                                                onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                                                className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary [color-scheme:dark]"
                                             />
                                         </div>
-                                        {tab === 'image-events' && <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Location</label><input type="text" value={formData.location} onChange={(e) => setFormData({...formData, location: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>}
+                                        {tab === 'image-events' && <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Location</label><input type="text" value={formData.location} onChange={(e) => setFormData({ ...formData, location: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>}
                                     </div>
-                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Description</label><textarea value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary h-24 resize-none" /></div>
+                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Description</label><textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary h-24 resize-none" /></div>
                                 </>
                             )}
                             {tab === 'users' && (
@@ -728,11 +727,11 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                         {editingId ? (
                                             <div className="text-white font-bold">{formData.email}</div>
                                         ) : (
-                                            <input 
-                                                type="email" 
+                                            <input
+                                                type="email"
                                                 required
-                                                value={formData.email} 
-                                                onChange={(e) => setFormData({...formData, email: e.target.value})} 
+                                                value={formData.email}
+                                                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                                                 className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary"
                                                 placeholder="user@example.com"
                                             />
@@ -740,12 +739,12 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                     </div>
                                     <div>
                                         <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Display Name</label>
-                                        <input type="text" value={formData.name || ''} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" />
+                                        <input type="text" value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" />
                                     </div>
                                     <div className="grid grid-cols-2 gap-4">
                                         <div>
                                             <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Account Role</label>
-                                            <select value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
+                                            <select value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
                                                 <option value="Customer">Customer</option>
                                                 <option value="Contributor">Contributor</option>
                                                 <option value="Admin">Admin</option>
@@ -756,13 +755,13 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                             <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Credit Balance</label>
                                             <div className="relative">
                                                 <Database className="absolute left-3 top-3.5 text-gray-500" size={16} />
-                                                <input type="number" value={formData.credits} onChange={(e) => setFormData({...formData, credits: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg py-3 pl-10 pr-3 text-white focus:border-primary outline-none" />
+                                                <input type="number" value={formData.credits} onChange={(e) => setFormData({ ...formData, credits: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg py-3 pl-10 pr-3 text-white focus:border-primary outline-none" />
                                             </div>
                                         </div>
                                     </div>
                                     <div>
                                         <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Account Status</label>
-                                        <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
+                                        <select value={formData.status} onChange={(e) => setFormData({ ...formData, status: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
                                             <option value="Active">Active</option>
                                             <option value="Pending">Pending</option>
                                             <option value="Suspended">Suspended</option>

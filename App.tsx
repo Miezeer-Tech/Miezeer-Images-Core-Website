@@ -1,43 +1,51 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Routes, Route, useNavigate, useLocation, useParams } from 'react-router-dom';
+
+// Critical components loaded immediately (needed for first paint)
 import { Header } from './components/Header';
 import { Home } from './components/Home';
-import { Editorial } from './components/Editorial';
-import { VideoGallery } from './components/VideoGallery';
-import { Collections } from './components/Collections';
-import { CollectionDetails } from './components/CollectionDetails';
-import { EventsGrid } from './components/EventsGrid';
-import { EventDetails } from './components/EventDetails';
-import { InterviewsGallery } from './components/InterviewsGallery';
-import { InterviewDetails } from './components/InterviewDetails';
-import { SubjectProfile } from './components/SubjectProfile';
-import { SearchResults } from './components/SearchResults';
-import { CartView } from './components/CartView';
-import { UserDashboard } from './components/UserDashboard';
-import { AdminDashboard } from './components/Admin/AdminDashboard';
-import { ContributorDashboard } from './components/ContributorDashboard';
-import { Lightbox } from './components/Lightbox';
-import { GeneratorModal } from './components/GeneratorModal';
-import { AuthModal } from './components/AuthModal';
-import { CreditPurchaseModal } from './components/CreditPurchaseModal';
-import { GuestCheckoutModal } from './components/GuestCheckoutModal';
-import { ClaimProfileModal } from './components/ClaimProfileModal';
-import { EditSubjectModal } from './components/EditSubjectModal';
-import { BookingPage } from './components/BookingPage';
-import { LicensingPage } from './components/LicensingPage';
-import { Gallery } from './components/Gallery';
-import { Footer } from './components/Footer';
 
-import { DataService } from './services/dataService';
-import { UserService } from './services/userService';
-import { ClaimService } from './services/claimService';
-import { AnalyticsService } from './services/analyticsService';
-import { generateImage } from './services/geminiService';
-import { auth, db, onAuthStateChanged } from './services/firebase';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+// Lazy loaded components (code splitting for reduced initial bundle)
+const Editorial = lazy(() => import('./components/Editorial').then(m => ({ default: m.Editorial })));
+const VideoGallery = lazy(() => import('./components/VideoGallery').then(m => ({ default: m.VideoGallery })));
+const Collections = lazy(() => import('./components/Collections').then(m => ({ default: m.Collections })));
+const CollectionDetails = lazy(() => import('./components/CollectionDetails').then(m => ({ default: m.CollectionDetails })));
+const EventsGrid = lazy(() => import('./components/EventsGrid').then(m => ({ default: m.EventsGrid })));
+const EventDetails = lazy(() => import('./components/EventDetails').then(m => ({ default: m.EventDetails })));
+const InterviewsGallery = lazy(() => import('./components/InterviewsGallery').then(m => ({ default: m.InterviewsGallery })));
+const InterviewDetails = lazy(() => import('./components/InterviewDetails').then(m => ({ default: m.InterviewDetails })));
+const SubjectProfile = lazy(() => import('./components/SubjectProfile').then(m => ({ default: m.SubjectProfile })));
+const SearchResults = lazy(() => import('./components/SearchResults').then(m => ({ default: m.SearchResults })));
+const CartView = lazy(() => import('./components/CartView').then(m => ({ default: m.CartView })));
+const UserDashboard = lazy(() => import('./components/UserDashboard').then(m => ({ default: m.UserDashboard })));
+const AdminDashboard = lazy(() => import('./components/Admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const ContributorDashboard = lazy(() => import('./components/ContributorDashboard').then(m => ({ default: m.ContributorDashboard })));
+const Lightbox = lazy(() => import('./components/Lightbox').then(m => ({ default: m.Lightbox })));
+const GeneratorModal = lazy(() => import('./components/GeneratorModal').then(m => ({ default: m.GeneratorModal })));
+const AuthModal = lazy(() => import('./components/AuthModal').then(m => ({ default: m.AuthModal })));
+const CreditPurchaseModal = lazy(() => import('./components/CreditPurchaseModal').then(m => ({ default: m.CreditPurchaseModal })));
+const GuestCheckoutModal = lazy(() => import('./components/GuestCheckoutModal').then(m => ({ default: m.GuestCheckoutModal })));
+const ClaimProfileModal = lazy(() => import('./components/ClaimProfileModal').then(m => ({ default: m.ClaimProfileModal })));
+const EditSubjectModal = lazy(() => import('./components/EditSubjectModal').then(m => ({ default: m.EditSubjectModal })));
+const BookingPage = lazy(() => import('./components/BookingPage').then(m => ({ default: m.BookingPage })));
+const LicensingPage = lazy(() => import('./components/LicensingPage').then(m => ({ default: m.LicensingPage })));
+const Gallery = lazy(() => import('./components/Gallery').then(m => ({ default: m.Gallery })));
+const NotFound = lazy(() => import('./components/NotFound').then(m => ({ default: m.NotFound })));
+const Footer = lazy(() => import('./components/Footer').then(m => ({ default: m.Footer })));
 
-import { User, GalleryImage, GalleryVideo, Event, Interview, Collection, Subject, Campaign, ProfileClaim, SiteSettings, AspectRatio, Transaction, Category } from './types';
+// Re-import Types
+import { User, GalleryImage, GalleryVideo, Event, Interview, Collection, Subject, SiteSettings, AspectRatio, Category, Campaign } from './types';
+import type { AnalyticsService } from './services/analyticsService';
+// Firebase types are not strictly needed as values, but helpful for TS if we keep interfaces. 
+// We will use 'import type' or implicit types from dynamic imports.
+
+// Loading fallback for lazy components
+const LoadingFallback = () => (
+  <div className="flex items-center justify-center min-h-[200px]">
+    <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+  </div>
+);
 
 // --- Scroll To Top Component for MPA feel ---
 const ScrollToTop = () => {
@@ -48,55 +56,90 @@ const ScrollToTop = () => {
   return null;
 };
 
+// --- Helper: Generate URL-friendly slug from name ---
+const generateSlug = (name: string): string => {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '') // Remove special characters
+    .replace(/\s+/g, '-')          // Replace spaces with hyphens
+    .replace(/-+/g, '-')           // Replace multiple hyphens with single
+    .trim();
+};
+
 // --- Route Wrappers for ID Lookup ---
 const EventDetailsWrapper = ({ events, images, onImageClick, subjects, navigate }: any) => {
-    const { id } = useParams();
-    const event = events.find((e: Event) => e.id === id || e.slug === id);
-    if (!event) return <div className="text-center py-20 text-gray-500">Event loading or not found...</div>;
-    return <EventDetails event={event} images={images.filter((i: GalleryImage) => i.eventId === event.id)} onBack={() => navigate(-1)} onImageClick={onImageClick} subjects={subjects} />;
+  const { slug } = useParams();
+  const event = events.find((e: Event) => e.slug === slug || e.id === slug);
+  if (!event) return <div className="text-center py-20 text-gray-500">Event loading or not found...</div>;
+  return <EventDetails event={event} images={images.filter((i: GalleryImage) => i.eventId === event.id)} onBack={() => navigate(-1)} onImageClick={onImageClick} subjects={subjects} />;
 };
 
 const InterviewDetailsWrapper = ({ interviews, videos, onVideoClick, navigate }: any) => {
-    const { id } = useParams();
-    const interview = interviews.find((i: Interview) => i.id === id || i.slug === id);
-    if (!interview) return <div className="text-center py-20 text-gray-500">Interview loading or not found...</div>;
-    return <InterviewDetails interview={interview} videos={videos.filter((v: GalleryVideo) => v.eventId === interview.id)} onBack={() => navigate(-1)} onVideoClick={onVideoClick} />;
+  const { slug } = useParams();
+  const interview = interviews.find((i: Interview) => i.slug === slug || i.id === slug);
+  if (!interview) return <div className="text-center py-20 text-gray-500">Interview loading or not found...</div>;
+  return <InterviewDetails interview={interview} videos={videos.filter((v: GalleryVideo) => v.eventId === interview.id)} onBack={() => navigate(-1)} onVideoClick={onVideoClick} />;
 };
 
 const CollectionDetailsWrapper = ({ collections, images, onImageClick, subjects, navigate }: any) => {
-    const { id } = useParams();
-    const collection = collections.find((c: Collection) => c.id === id);
-    if (!collection) return <div className="text-center py-20 text-gray-500">Collection loading or not found...</div>;
-    return <CollectionDetails collection={collection} images={images.filter((i: GalleryImage) => i.collectionId === collection.id)} onBack={() => navigate(-1)} onImageClick={onImageClick} subjects={subjects} />;
+  const { id } = useParams();
+  const collection = collections.find((c: Collection) => c.id === id);
+  if (!collection) return <div className="text-center py-20 text-gray-500">Collection loading or not found...</div>;
+  return <CollectionDetails collection={collection} images={images.filter((i: GalleryImage) => i.collectionId === collection.id)} onBack={() => navigate(-1)} onImageClick={onImageClick} subjects={subjects} />;
 };
 
 const SubjectProfileWrapper = ({ subjects, images, videos, onImageClick, onVideoClick, onClaim, onEdit, user, navigate }: any) => {
-    const { id } = useParams();
-    const subject = subjects.find((s: Subject) => s.id === id);
-    if (!subject) return <div className="text-center py-20 text-gray-500">Profile loading or not found...</div>;
-    
-    // Pass a wrapper to onClaim/onEdit that knows the current subject
-    const handleClaim = () => onClaim(subject);
-    const handleEdit = () => onEdit(subject);
+  const { slug } = useParams();
+  const subject = subjects.find((s: Subject) => s.slug === slug || s.id === slug);
+  if (!subject) return <div className="text-center py-20 text-gray-500">Profile loading or not found...</div>;
 
-    return <SubjectProfile subject={subject} images={images.filter((i: GalleryImage) => i.taggedSubjects?.includes(subject.id))} videos={videos.filter((v: GalleryVideo) => v.taggedSubjects?.includes(subject.id))} onImageClick={onImageClick} onVideoClick={onVideoClick} onBack={() => navigate(-1)} onClaim={handleClaim} onEdit={handleEdit} user={user} subjects={subjects} />;
+  // Pass a wrapper to onClaim/onEdit that knows the current subject
+  const handleClaim = () => onClaim(subject);
+  const handleEdit = () => onEdit(subject);
+
+  return (
+    <>
+      <Helmet>
+        <title>{`${subject.name} | Miezeer Images`}</title>
+        <meta name="description" content={`View ${subject.name}'s professional portfolio on Miezeer Images. High-quality editorial media and professional coverage.`} />
+        <link rel="canonical" href={`https://miezeerimages.com/profile/${subject.slug || subject.id}`} />
+
+        {/* Open Graph / Social Media Tags */}
+        <meta property="og:title" content={`${subject.name} | Miezeer Images`} />
+        <meta property="og:description" content={`Professional portfolio of ${subject.name} on Miezeer Images.`} />
+        {subject.avatar && <meta property="og:image" content={subject.avatar} />}
+        <meta property="og:url" content={`https://miezeerimages.com/profile/${subject.slug || subject.id}`} />
+      </Helmet>
+      <SubjectProfile
+        subject={subject}
+        images={images.filter((i: GalleryImage) => i.taggedSubjects?.includes(subject.id))}
+        videos={videos.filter((v: GalleryVideo) => v.taggedSubjects?.includes(subject.id))}
+        onImageClick={onImageClick}
+        onVideoClick={onVideoClick}
+        onBack={() => navigate(-1)}
+        onClaim={handleClaim}
+        onEdit={handleEdit}
+        user={user}
+        subjects={subjects}
+      />
+    </>
+  );
 };
 
 const SearchWrapper = ({ images, subjects, onImageClick, onSubjectClick }: any) => {
-    const location = useLocation();
-    const query = new URLSearchParams(location.search).get('q') || '';
-    
-    const filteredImages = images.filter((i: GalleryImage) => 
-        i.title.toLowerCase().includes(query.toLowerCase()) || 
-        i.category?.toLowerCase().includes(query.toLowerCase())
-    );
-    const filteredSubjects = subjects.filter((s: Subject) => 
-        s.name.toLowerCase().includes(query.toLowerCase())
-    );
+  const location = useLocation();
+  const query = new URLSearchParams(location.search).get('q') || '';
 
-    return <SearchResults query={query} images={filteredImages} foundSubjects={filteredSubjects} onImageClick={onImageClick} onSubjectClick={onSubjectClick} subjects={subjects} />;
+  const filteredImages = images.filter((i: GalleryImage) =>
+    i.title.toLowerCase().includes(query.toLowerCase()) ||
+    i.category?.toLowerCase().includes(query.toLowerCase())
+  );
+  const filteredSubjects = subjects.filter((s: Subject) =>
+    s.name.toLowerCase().includes(query.toLowerCase())
+  );
+
+  return <SearchResults query={query} images={filteredImages} foundSubjects={filteredSubjects} onImageClick={onImageClick} onSubjectClick={onSubjectClick} subjects={subjects} />;
 };
-
 
 export const App: React.FC = () => {
   const navigate = useNavigate();
@@ -104,25 +147,35 @@ export const App: React.FC = () => {
 
   // --- Global State ---
   const [user, setUser] = useState<User | null>(null);
-  
+
   // --- Data State ---
   const [images, setImages] = useState<GalleryImage[]>([]);
   const [videos, setVideos] = useState<GalleryVideo[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
   const [interviews, setInterviews] = useState<Interview[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
-  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>(() => {
+    // Hydrate from server injection if available (fixes Soft 404 / loading flash)
+    if (typeof window !== 'undefined' && (window as any).INITIAL_SUBJECT) {
+      return [(window as any).INITIAL_SUBJECT];
+    }
+    return [];
+  });
   const [categories, setCategories] = useState<Category[]>([]);
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [claims, setClaims] = useState<ProfileClaim[]>([]);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [allUsers, setAllUsers] = useState<User[]>([]); 
-  const [settings, setSettings] = useState<SiteSettings | null>(null);
+  // Removed unused state: claims, transactions, allUsers (Admin handles these)
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]); // Restore campaigns state
+  const [settings, setSettings] = useState<SiteSettings | null>(() => {
+    // Hydrate from server-injected settings for immediate LCP
+    if (typeof window !== 'undefined' && (window as any).INITIAL_SETTINGS) {
+      return (window as any).INITIAL_SETTINGS as SiteSettings;
+    }
+    return null;
+  });
 
   // --- UI/Interaction State ---
   const [cart, setCart] = useState<(GalleryImage | GalleryVideo)[]>([]);
   const [savedImageIds, setSavedImageIds] = useState<Set<string>>(new Set());
-  
+
   // Modals
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isGeneratorOpen, setIsGeneratorOpen] = useState(false);
@@ -136,71 +189,161 @@ export const App: React.FC = () => {
   // Lightbox
   const [selectedImage, setSelectedImage] = useState<GalleryImage | null>(null);
   const [selectedVideo, setSelectedVideo] = useState<GalleryVideo | null>(null);
-  const [activeAd, setActiveAd] = useState<Campaign | undefined>(undefined);
+  const [adCampaign, setAdCampaign] = useState<Campaign | undefined>(undefined); // Restore adCampaign state
   const [lightboxContextList, setLightboxContextList] = useState<GalleryImage[]>([]);
 
-  // --- Traffic Tracking ---
+  // --- Traffic Tracking (Deferred) ---
   useEffect(() => {
-    AnalyticsService.trackSiteView();
+    // Defer analytics to idle time or after load
+    const track = async () => {
+      const { AnalyticsService } = await import('./services/analyticsService');
+      AnalyticsService.trackSiteView();
+    };
+    if ('requestIdleCallback' in window) {
+      (window as any).requestIdleCallback(track);
+    } else {
+      setTimeout(track, 2000);
+    }
   }, []);
 
-  // --- Auth Persistence ---
+  // --- Auth Persistence & Firebase Init (Deferred) ---
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: any) => {
-      if (firebaseUser) {
-        try {
-          const userDocRef = doc(db, 'users', firebaseUser.uid);
-          const userDoc = await getDoc(userDocRef);
-          
-          if (userDoc.exists()) {
-            const userData = userDoc.data();
-            setUser({ id: firebaseUser.uid, email: firebaseUser.email!, ...userData } as User);
-            
-            const saved = await UserService.getSavedItems(firebaseUser.uid);
-            setSavedImageIds(new Set(saved));
+    let unsubscribe: () => void;
+
+    const initAuth = async () => {
+      try {
+        // Dynamic Import of Firebase Services
+        const { initializeFirebase, onAuthStateChanged, getAuthInstance, getDb } = await import('./services/firebase');
+        const { doc, getDoc } = await import('firebase/firestore');
+        const { UserService } = await import('./services/userService');
+
+        await initializeFirebase(); // Ensure Firebase is initialized
+        const auth = getAuthInstance();
+        const db = getDb();
+
+        unsubscribe = onAuthStateChanged(auth, async (firebaseUser: any) => {
+          if (firebaseUser) {
+            try {
+              const userDocRef = doc(db, 'users', firebaseUser.uid);
+              const userDoc = await getDoc(userDocRef);
+
+              if (userDoc.exists()) {
+                const userData = userDoc.data();
+                setUser({ id: firebaseUser.uid, email: firebaseUser.email!, ...userData } as User);
+
+                const saved = await UserService.getSavedItems(firebaseUser.uid);
+                setSavedImageIds(new Set(saved));
+              } else {
+                const newUser: User = {
+                  id: firebaseUser.uid,
+                  email: firebaseUser.email!,
+                  role: 'Customer',
+                  credits: 5,
+                  name: firebaseUser.displayName || firebaseUser.email!.split('@')[0],
+                  status: 'Active'
+                };
+                setUser(newUser);
+              }
+            } catch (error) {
+              console.error("Error fetching user details:", error);
+            }
           } else {
-            const newUser: User = {
-                id: firebaseUser.uid,
-                email: firebaseUser.email!,
-                role: 'Customer',
-                credits: 5,
-                name: firebaseUser.displayName || firebaseUser.email!.split('@')[0],
-                status: 'Active'
-            };
-            setUser(newUser);
+            setUser(null);
+            setSavedImageIds(new Set());
           }
-        } catch (error) {
-          console.error("Error fetching user details:", error);
-        }
-      } else {
-        setUser(null);
-        setSavedImageIds(new Set());
+        });
+      } catch (err) {
+        console.error("Firebase init failed:", err);
       }
-    });
+    };
 
-    return () => unsubscribe();
+    initAuth();
+
+    return () => {
+      if (unsubscribe) unsubscribe();
+    };
   }, []);
 
-  // --- Data Initialization ---
+  // --- Immediate Data Fetching (Critical for LCP) ---
+  useEffect(() => {
+    const fetchSettings = async () => {
+      try {
+        // Lazy load firebase parts for settings
+        const { initializeFirebase, getDb } = await import('./services/firebase');
+        const { doc, getDoc } = await import('firebase/firestore');
+
+        await initializeFirebase(); // Ensure DB is ready
+        const db = getDb();
+        const settDoc = await getDoc(doc(db, 'settings', 'global_stats'));
+
+        if (settDoc.exists()) {
+          const data = settDoc.data();
+          console.log('[Settings Load] Raw Firebase data:', JSON.stringify(data));
+          const loadedSettings = {
+            heroTitle: data.heroTitle,
+            heroSubtitle: data.heroSubtitle,
+            heroImage: data.heroImage,
+            eventsImage: data.eventsImage,
+            interviewsImage: data.interviewsImage,
+            totalSiteViews: data.totalSiteViews
+          } as SiteSettings;
+          setSettings(loadedSettings);
+        } else {
+          console.warn("[Settings Load] Settings document not found. Using defaults.");
+          setSettings({
+            heroTitle: "Miezeer Images",
+            heroSubtitle: "Premium Stock Media & Editorial Coverage",
+            heroImage: "",
+            eventsImage: "",
+            interviewsImage: "",
+            totalSiteViews: 0
+          });
+        }
+      } catch (err) {
+        console.error("[Settings Load] Failed to load settings. Using defaults.", err);
+        setSettings({
+          heroTitle: "Miezeer Images",
+          heroSubtitle: "Premium Stock Media & Editorial Coverage",
+          heroImage: "",
+          eventsImage: "",
+          interviewsImage: "",
+          totalSiteViews: 0
+        });
+      }
+    };
+
+    // Only fetch if NOT injected (client-side fallback)
+    if (!(window as any).INITIAL_SETTINGS) {
+      fetchSettings();
+    }
+  }, []);
+
+  // ... Data Initialization ...
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [imgs, vids, evts, ints, cols, subs, cats, camps, settDoc, txs, usrs] = await Promise.all([
-          DataService.getAll<GalleryImage>('images'),
-          DataService.getAll<GalleryVideo>('videos'),
-          DataService.getAll<Event>('events'),
-          DataService.getAll<Interview>('interviews'),
-          DataService.getAll<Collection>('collections'),
-          DataService.getAll<Subject>('subjects'),
-          DataService.getAll<Category>('categories'),
-          DataService.getAll<Campaign>('campaigns'),
-          getDoc(doc(db, 'settings', 'global_stats')),
-          DataService.getAll<Transaction>('transactions'),
-          DataService.getAll<User>('users')
+        const { initializeFirebase } = await import('./services/firebase');
+        const { DataService } = await import('./services/dataService');
+
+        await initializeFirebase(); // Ensure DB is ready for DataService
+
+        const [imgs, vids, evts, ints, cols, subs, cats, cmps] = await Promise.all([
+          DataService.getAll<GalleryImage>('images', 60), // Limit to 60 newest images
+          DataService.getAll<GalleryVideo>('videos', 30), // Limit to 30 newest videos
+          DataService.getAll<Event>('events', 20),        // Limit to 20 newest events
+          DataService.getAll<Interview>('interviews', 20),// Limit to 20 newest interviews
+          DataService.getAll<Collection>('collections', 20), // Limit to 20 newest collections
+          DataService.getAll<Subject>('subjects'),        // Subjects are critical for linking, keep all (usually fewer than images)
+          DataService.getAll<Category>('categories'),      // Categories are small
+          DataService.getAll<Campaign>('campaigns')       // Fetch campaigns
         ]);
-        
-        const syncedEvents = evts.map(e => ({ ...e, imageCount: imgs.filter(i => i.eventId === e.id).length }));
-        const syncedInterviews = ints.map(i => ({ ...i, videoCount: vids.filter(v => v.eventId === i.id).length }));
+
+        console.log(`[Data Debug] Images: ${imgs.length}, Videos: ${vids.length}, Events: ${evts.length}`);
+        console.log(`[Data Debug] Campaigns: ${cmps.length}, Subjects: ${subs.length}`);
+
+        // ... mapping logic ...
+        const syncedEvents = evts.map(e => ({ ...e, slug: e.slug || generateSlug(e.title), imageCount: e.imageCount || imgs.filter(i => i.eventId === e.id).length }));
+        const syncedInterviews = ints.map(i => ({ ...i, slug: i.slug || generateSlug(i.title), videoCount: vids.filter(v => v.eventId === i.id).length }));
         const syncedCollections = cols.map(c => ({ ...c, count: imgs.filter(i => i.collectionId === c.id).length }));
 
         setImages(imgs);
@@ -208,108 +351,102 @@ export const App: React.FC = () => {
         setEvents(syncedEvents);
         setInterviews(syncedInterviews);
         setCollections(syncedCollections);
-        setSubjects(subs);
+        setSubjects(subs.map(s => ({ ...s, slug: s.slug || generateSlug(s.name) })));
+        setCampaigns(cmps); // Set campaigns
         setCategories(cats.length > 0 ? cats : [
-            { id: '1', name: 'Nature', slug: 'nature' },
-            { id: '2', name: 'Business', slug: 'business' },
-            { id: '3', name: 'Technology', slug: 'technology' }
+          { id: '1', name: 'Nature', slug: 'nature' },
+          { id: '2', name: 'Business', slug: 'business' },
+          { id: '3', name: 'Technology', slug: 'technology' }
         ]);
-        setCampaigns(camps);
-        
-        if (settDoc.exists()) {
-            setSettings({ 
-                heroTitle: settDoc.data().heroTitle || 'Find your vision.', 
-                heroSubtitle: settDoc.data().heroSubtitle || 'Premium assets.', 
-                heroImage: settDoc.data().heroImage || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop',
-                totalSiteViews: settDoc.data().totalSiteViews 
-            } as SiteSettings);
-        } else {
-            setSettings({
-                heroTitle: "Find your vision.",
-                heroSubtitle: "Premium royalty-free assets.",
-                heroImage: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop"
-            });
-        }
 
-        setClaims(await ClaimService.getAllClaims()); 
-        setTransactions(txs);
-        setAllUsers(usrs);
-        
       } catch (err) {
         console.error("Initialization Error:", err);
       }
     };
-    fetchData();
+
+    if ('requestIdleCallback' in window) {
+      (window as any).requestIdleCallback(() => fetchData(), { timeout: 2000 });
+    } else {
+      setTimeout(fetchData, 100);
+    }
   }, []);
 
   // --- Standardized Navigation Handler ---
   // Adapts standard routing to the existing props interface of components
   const handleNavigation = (view: string, data?: any) => {
     window.scrollTo(0, 0);
-    
+
     if (view === 'search') {
-        navigate(`/search?q=${encodeURIComponent(data || '')}`);
-        return;
+      navigate(`/search?q=${encodeURIComponent(data || '')}`);
+      return;
     }
-    
+
     if (data && data.id) {
-        // Deep linking logic
-        if (view === 'event-details') navigate(`/events/${data.id}`);
-        else if (view === 'interview-details') navigate(`/interviews/${data.id}`);
-        else if (view === 'collection-details') navigate(`/collections/${data.id}`);
-        else if (view === 'subject-profile') navigate(`/profile/${data.id}`);
-        return;
+      // Deep linking logic
+      if (view === 'event-details') navigate(`/events/${data.slug || generateSlug(data.title) || data.id}`);
+      else if (view === 'interview-details') navigate(`/interviews/${data.slug || generateSlug(data.title) || data.id}`);
+      else if (view === 'collection-details') navigate(`/collections/${data.id}`);
+      else if (view === 'subject-profile') navigate(`/profile/${data.slug || data.id}`);
+      return;
     }
 
     // Direct path mapping
     switch (view) {
-        case 'home': navigate('/'); break;
-        case 'gallery': navigate('/gallery'); break;
-        case 'editorial': navigate('/editorial'); break;
-        case 'videos': navigate('/videos'); break;
-        case 'events': navigate('/events'); break;
-        case 'interviews': navigate('/interviews'); break;
-        case 'collections': navigate('/collections'); break;
-        case 'cart': navigate('/cart'); break;
-        case 'user-dashboard': navigate('/dashboard'); break;
-        case 'contributor-dashboard': navigate('/contributor'); break;
-        case 'admin': navigate('/admin'); break;
-        case 'booking': navigate('/booking'); break;
-        case 'licensing': navigate('/licensing'); break;
-        default: navigate('/'); break;
+      case 'home': navigate('/'); break;
+      case 'gallery': navigate('/gallery'); break;
+      case 'editorial': navigate('/editorial'); break;
+      case 'videos': navigate('/videos'); break;
+      case 'events': navigate('/events'); break;
+      case 'interviews': navigate('/interviews'); break;
+      case 'collections': navigate('/collections'); break;
+      case 'cart': navigate('/cart'); break;
+      case 'user-dashboard': navigate('/dashboard'); break;
+      case 'contributor-dashboard': navigate('/contributor'); break;
+      case 'admin': navigate('/admin'); break;
+      case 'booking': navigate('/booking'); break;
+      case 'licensing': navigate('/licensing'); break;
+      default: navigate('/'); break;
     }
   };
 
   const handleOpenLightbox = (image: GalleryImage | null, list: GalleryImage[] = []) => {
-      if (image) {
-          setLightboxContextList(list.length > 0 ? list : images);
-          AnalyticsService.trackView('images', image.id);
-          
-          const activeCampaigns = campaigns.filter(c => c.status === 'Active');
-          if (activeCampaigns.length > 0) {
-              const randomAd = activeCampaigns[Math.floor(Math.random() * activeCampaigns.length)];
-              setActiveAd(randomAd);
-          } else {
-              setActiveAd(undefined);
-          }
+    if (image) {
+      setLightboxContextList(list.length > 0 ? list : images);
+      setLightboxContextList(list.length > 0 ? list : images);
+      import('./services/analyticsService').then(({ AnalyticsService }) => {
+        AnalyticsService.trackView('images', image.id);
+      });
+
+      // Ad Logic
+      const activeCampaigns = campaigns.filter(c => c.status === 'Active');
+      if (activeCampaigns.length > 0) {
+        // Simple random selection (could be weighted)
+        const randomAd = activeCampaigns[Math.floor(Math.random() * activeCampaigns.length)];
+        setAdCampaign(randomAd);
+      } else {
+        setAdCampaign(undefined);
       }
-      setSelectedImage(image);
-      setSelectedVideo(null);
+    }
+    setSelectedImage(image);
+    setSelectedVideo(null);
   };
 
   const handleOpenVideo = (video: GalleryVideo) => {
+    import('./services/analyticsService').then(({ AnalyticsService }) => {
       AnalyticsService.trackView('videos', video.id);
-      
-      const activeCampaigns = campaigns.filter(c => c.status === 'Active');
-      if (activeCampaigns.length > 0) {
-          const randomAd = activeCampaigns[Math.floor(Math.random() * activeCampaigns.length)];
-          setActiveAd(randomAd);
-      } else {
-          setActiveAd(undefined);
-      }
+    });
 
-      setSelectedVideo(video);
-      setSelectedImage(null);
+    // Ad Logic
+    const activeCampaigns = campaigns.filter(c => c.status === 'Active');
+    if (activeCampaigns.length > 0) {
+      const randomAd = activeCampaigns[Math.floor(Math.random() * activeCampaigns.length)];
+      setAdCampaign(randomAd);
+    } else {
+      setAdCampaign(undefined);
+    }
+
+    setSelectedVideo(video);
+    setSelectedImage(null);
   };
 
   const handleSaveItem = async (eOrItem: React.MouseEvent | GalleryImage | GalleryVideo, item?: GalleryImage | GalleryVideo) => {
@@ -323,6 +460,7 @@ export const App: React.FC = () => {
 
     const isSaved = savedImageIds.has(actualItem.id);
     try {
+      const { UserService } = await import('./services/userService');
       if (isSaved) {
         await UserService.unsaveItem(user.id, actualItem.id);
         setSavedImageIds(prev => {
@@ -356,6 +494,11 @@ export const App: React.FC = () => {
     }
 
     try {
+      // Dynamic imports for heavy image generation logic
+      const { generateImage } = await import('./services/geminiService');
+      const { UserService } = await import('./services/userService');
+      const { DataService } = await import('./services/dataService');
+
       const imageUrl = await generateImage(prompt, aspectRatio);
       const updatedUser = await UserService.spendCredits(user.id, COST, [{ id: `gen-${Date.now()}`, type: 'AI-Generation', price: COST }]);
       setUser(updatedUser);
@@ -392,6 +535,7 @@ export const App: React.FC = () => {
       return;
     }
     try {
+      const { UserService } = await import('./services/userService');
       const updated = await UserService.addCredits(user.id, amount, cost);
       setUser(updated);
       setIsCreditModalOpen(false);
@@ -401,29 +545,108 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleAuthSuccess = async (user: User) => {
+    setUser(user);
+    setIsAuthOpen(false);
+
+    // Sync saved IDs from Firestore on login
+    if (user.savedImageIds) {
+      setSavedImageIds(new Set(user.savedImageIds));
+    }
+  };
+
+  const handleLogout = async () => {
+    const { getAuthInstance } = await import('./services/firebase');
+    const auth = getAuthInstance();
+    if (auth) {
+      await auth.signOut();
+      setUser(null);
+      setSavedImageIds(new Set());
+      // clear cart if needed, or keep local
+    }
+  };
+
   const handleUnsave = async (image: GalleryImage) => {
-      if (!user) return;
-      try {
-        await UserService.unsaveItem(user.id, image.id);
-        setSavedImageIds(prev => {
-            const next = new Set(prev);
-            next.delete(image.id);
-            return next;
-        });
-      } catch (e) {
-        console.error(e);
-      }
+    if (!user) return;
+    try {
+      const { UserService } = await import('./services/userService');
+      await UserService.unsaveItem(user.id, image.id);
+      setSavedImageIds(prev => {
+        const next = new Set(prev);
+        next.delete(image.id);
+        return next;
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleClaim = async (subject: Subject) => {
+    const { getAuthInstance, getDb } = await import('./services/firebase');
+    const { doc, setDoc } = await import('firebase/firestore');
+
+    const auth = getAuthInstance();
+    const db = getDb();
+    if (!auth || !auth.currentUser || !db) {
+      setIsAuthOpen(true);
+      return;
+    }
+
+    try {
+      // 1. Create a claim record
+      const claimRef = doc(db, 'claims', `${auth.currentUser.uid}_${subject.id}`);
+      await setDoc(claimRef, {
+        userId: auth.currentUser.uid,
+        userEmail: auth.currentUser.email,
+        subjectId: subject.id,
+        subjectName: subject.name,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+      });
+
+      // 2. Update user's claims array (optional, redundancy)
+      // For now, valid claims are sufficient.
+
+      alert('Claim request submitted! We will review your request shortly.');
+    } catch (error) {
+      console.error("Error submitting claim:", error);
+      alert('Failed to submit claim.');
+    }
+  };
+
+  const handleEditSubject = async (updatedSubject: Subject) => {
+    const { getAuthInstance, getDb } = await import('./services/firebase');
+    const { doc, setDoc } = await import('firebase/firestore');
+
+    const auth = getAuthInstance();
+    const db = getDb();
+    if (!auth || !auth.currentUser || !db) return;
+
+    try {
+      // Verify ownership/claim again if needed, or trust the UI/Rules
+      const subjectRef = doc(db, 'subjects', updatedSubject.id);
+      await setDoc(subjectRef, updatedSubject, { merge: true });
+
+      // Update local state
+      setSubjects(prev => prev.map(s => s.id === updatedSubject.id ? updatedSubject : s));
+      setIsEditSubjectModalOpen(false);
+      setActiveSubject(null);
+    } catch (error) {
+      console.error("Error updating subject:", error);
+      alert("Failed to update profile.");
+    }
   };
 
   const handleCheckout = async () => {
     if (!user) {
-        setIsAuthOpen(true);
-        return;
+      setIsAuthOpen(true);
+      return;
     }
     const total = cart.reduce((sum, item) => sum + (item.eventId ? 1 : (item.price ?? 1)), 0);
     if (user.credits < total) throw new Error("Insufficient credits");
-    
+
     try {
+      const { UserService } = await import('./services/userService');
       const updatedUser = await UserService.spendCredits(user.id, total, cart);
       setUser(updatedUser);
       setCart([]);
@@ -439,11 +662,18 @@ export const App: React.FC = () => {
 
   const handleSaveSettings = async (newSettings: SiteSettings) => {
     try {
+      console.log('[Settings Save] Saving settings:', JSON.stringify(newSettings));
+      const { getDb } = await import('./services/firebase');
+      const { doc, setDoc } = await import('firebase/firestore');
+
+      const db = getDb();
+      if (!db) throw new Error("Firestore not initialized");
       const ref = doc(db, 'settings', 'global_stats');
       await setDoc(ref, newSettings, { merge: true });
+      console.log('[Settings Save] Settings saved successfully');
       setSettings(newSettings);
     } catch (error) {
-      console.error("Failed to save site settings:", error);
+      console.error("[Settings Save] Failed to save site settings:", error);
       throw error;
     }
   };
@@ -461,209 +691,216 @@ export const App: React.FC = () => {
 
       {/* Render Header unless on Admin route */}
       {!location.pathname.startsWith('/admin') && (
-          <Header 
-            user={user} 
-            cartCount={cart.length} 
-            onOpenGenerator={() => setIsGeneratorOpen(true)}
-            onNavigate={handleNavigation}
-            onSearchClick={() => handleNavigation('search')}
-            onLoginClick={() => setIsAuthOpen(true)}
-            onLogoutClick={async () => {
-                await auth.signOut();
-                setUser(null);
-                navigate('/');
-                setSavedImageIds(new Set());
-                setCart([]);
-            }}
-            onBuyCredits={() => setIsCreditModalOpen(true)}
-          />
+        <Header
+          user={user}
+          cartCount={cart.length}
+          onOpenGenerator={() => setIsGeneratorOpen(true)}
+          onNavigate={handleNavigation}
+          onSearchClick={() => handleNavigation('search')}
+          onLoginClick={() => setIsAuthOpen(true)}
+          onLogoutClick={async () => {
+            const { getAuthInstance } = await import('./services/firebase');
+            const auth = getAuthInstance();
+            if (auth) await auth.signOut();
+            setUser(null);
+            navigate('/');
+            setSavedImageIds(new Set());
+            setCart([]);
+          }}
+          onBuyCredits={() => setIsCreditModalOpen(true)}
+        />
       )}
 
       <main>
-        <Routes>
+        <Suspense fallback={<LoadingFallback />}>
+          <Routes>
             <Route path="/" element={
-                <Home 
-                    events={events.slice(0, 4)} 
-                    interviews={interviews.slice(0, 4)} 
-                    onEventClick={(e) => handleNavigation('event-details', e)}
-                    onInterviewClick={(i) => handleNavigation('interview-details', i)}
-                    onSearch={(q) => handleNavigation('search', q)}
-                    onNavigate={(v: any) => handleNavigation(v)}
-                    subjects={subjects}
-                    settings={settings}
-                    categories={categories}
-                />
+              <Home
+                events={events.slice(0, 4)}
+                interviews={interviews.slice(0, 4)}
+                onEventClick={(e) => handleNavigation('event-details', e)}
+                onInterviewClick={(i) => handleNavigation('interview-details', i)}
+                onSearch={(q) => handleNavigation('search', q)}
+                onNavigate={(v: any) => handleNavigation(v)}
+                subjects={subjects}
+                settings={settings}
+                categories={categories}
+              />
             } />
             <Route path="/gallery" element={
-                <Gallery 
-                    images={images} 
-                    onImageClick={(img) => handleOpenLightbox(img, images)} 
-                    onSave={handleSaveItem}
-                    onSubjectClick={(s) => handleNavigation('subject-profile', s)}
-                    savedIds={savedImageIds}
-                    subjects={subjects}
-                />
+              <Gallery
+                images={images}
+                onImageClick={(img) => handleOpenLightbox(img, images)}
+                onSave={handleSaveItem}
+                onSubjectClick={(s) => handleNavigation('subject-profile', s)}
+                savedIds={savedImageIds}
+                subjects={subjects}
+              />
             } />
             <Route path="/editorial" element={
-                <Editorial 
-                    images={images.filter(i => !i.eventId)} 
-                    onImageClick={(img) => handleOpenLightbox(img, images.filter(i => !i.eventId))} 
-                    onSave={handleSaveItem} 
-                    savedIds={savedImageIds}
-                    subjects={subjects}
-                    categories={categories}
-                />
+              <Editorial
+                images={images.filter(i => !i.eventId)}
+                onImageClick={(img) => handleOpenLightbox(img, images.filter(i => !i.eventId))}
+                onSave={handleSaveItem}
+                savedIds={savedImageIds}
+                subjects={subjects}
+                categories={categories}
+              />
             } />
             <Route path="/videos" element={
-                <VideoGallery onVideoClick={handleOpenVideo} categories={categories} />
+              <VideoGallery onVideoClick={handleOpenVideo} categories={categories} />
             } />
             <Route path="/collections" element={
-                <Collections collections={collections} onCollectionClick={(c) => handleNavigation('collection-details', c)} />
+              <Collections collections={collections} onCollectionClick={(c) => handleNavigation('collection-details', c)} />
             } />
             <Route path="/collections/:id" element={
-                <CollectionDetailsWrapper collections={collections} images={images} onImageClick={(img) => handleOpenLightbox(img)} subjects={subjects} navigate={navigate} />
+              <CollectionDetailsWrapper collections={collections} images={images} onImageClick={(img) => handleOpenLightbox(img)} subjects={subjects} navigate={navigate} />
             } />
             <Route path="/events" element={
-                <EventsGrid events={events} onEventClick={(e) => handleNavigation('event-details', e)} />
+              <EventsGrid events={events} images={images} subjects={subjects} onEventClick={(e) => handleNavigation('event-details', e)} />
             } />
-            <Route path="/events/:id" element={
-                <EventDetailsWrapper events={events} images={images} onImageClick={(img) => handleOpenLightbox(img)} subjects={subjects} navigate={navigate} />
+            <Route path="/events/:slug" element={
+              <EventDetailsWrapper events={events} images={images} onImageClick={(img) => handleOpenLightbox(img)} subjects={subjects} navigate={navigate} />
             } />
             <Route path="/interviews" element={
-                <InterviewsGallery interviews={interviews} onInterviewClick={(i) => handleNavigation('interview-details', i)} />
+              <InterviewsGallery interviews={interviews} onInterviewClick={(i) => handleNavigation('interview-details', i)} />
             } />
-            <Route path="/interviews/:id" element={
-                <InterviewDetailsWrapper interviews={interviews} videos={videos} onVideoClick={handleOpenVideo} navigate={navigate} />
+            <Route path="/interviews/:slug" element={
+              <InterviewDetailsWrapper interviews={interviews} videos={videos} onVideoClick={handleOpenVideo} navigate={navigate} />
             } />
-            <Route path="/profile/:id" element={
-                <SubjectProfileWrapper 
-                    subjects={subjects} 
-                    images={images} 
-                    videos={videos} 
-                    onImageClick={(img: GalleryImage) => handleOpenLightbox(img)} 
-                    onVideoClick={handleOpenVideo} 
-                    onClaim={(sub: Subject) => { setActiveSubject(sub); setIsClaimModalOpen(true); }}
-                    onEdit={(sub: Subject) => { setActiveSubject(sub); setIsEditSubjectModalOpen(true); }}
-                    user={user}
-                    navigate={navigate}
-                />
+            <Route path="/profile/:slug" element={
+              <SubjectProfileWrapper
+                subjects={subjects}
+                images={images}
+                videos={videos}
+                onImageClick={(img: GalleryImage) => handleOpenLightbox(img)}
+                onVideoClick={handleOpenVideo}
+                onClaim={(sub: Subject) => { setActiveSubject(sub); setIsClaimModalOpen(true); }}
+                onEdit={(sub: Subject) => { setActiveSubject(sub); setIsEditSubjectModalOpen(true); }}
+                user={user}
+                navigate={navigate}
+              />
             } />
             <Route path="/search" element={
-                <SearchWrapper images={images} subjects={subjects} onImageClick={(img: GalleryImage) => handleOpenLightbox(img)} onSubjectClick={(s: Subject) => handleNavigation('subject-profile', s)} />
+              <SearchWrapper images={images} subjects={subjects} onImageClick={(img: GalleryImage) => handleOpenLightbox(img)} onSubjectClick={(s: Subject) => handleNavigation('subject-profile', s)} />
             } />
             <Route path="/cart" element={
-                <CartView 
-                    cartItems={cart} 
-                    user={user} 
-                    onRemoveItem={handleRemoveFromCart} 
-                    onCheckout={handleCheckout} 
-                    onLogin={() => setIsAuthOpen(true)} 
-                    onNavigate={handleNavigation} 
-                />
+              <CartView
+                cartItems={cart}
+                user={user}
+                onRemoveItem={handleRemoveFromCart}
+                onCheckout={handleCheckout}
+                onLogin={() => setIsAuthOpen(true)}
+                onNavigate={handleNavigation}
+              />
             } />
             <Route path="/dashboard" element={
-                user ? (
-                    <UserDashboard 
-                        user={user} 
-                        claimedSubject={claimedSubject}
-                        savedImages={images.filter(i => savedImageIds.has(i.id))} 
-                        onImageClick={handleOpenLightbox} 
-                        onLogout={async () => { await auth.signOut(); setUser(null); handleNavigation('home'); }} 
-                        onBuyCredits={() => setIsCreditModalOpen(true)} 
-                        onUnsave={handleUnsave}
-                        onEditProfile={() => { if (claimedSubject) { setActiveSubject(claimedSubject); setIsEditSubjectModalOpen(true); } }}
-                        onViewProfile={(s) => handleNavigation('subject-profile', s)}
-                        subjects={subjects}
-                    />
-                ) : <div className="text-center py-20">Please log in.</div>
+              user ? (
+                <UserDashboard
+                  user={user}
+                  claimedSubject={claimedSubject}
+                  savedImages={images.filter(i => savedImageIds.has(i.id))}
+                  onImageClick={handleOpenLightbox}
+                  onLogout={async () => {
+                    const { getAuthInstance } = await import('./services/firebase');
+                    const auth = getAuthInstance();
+                    if (auth) await auth.signOut();
+                    setUser(null);
+                    handleNavigation('home');
+                  }}
+                  onBuyCredits={() => setIsCreditModalOpen(true)}
+                  onUnsave={handleUnsave}
+                  onEditProfile={() => { if (claimedSubject) { setActiveSubject(claimedSubject); setIsEditSubjectModalOpen(true); } }}
+                  onViewProfile={(s) => handleNavigation('subject-profile', s)}
+                  subjects={subjects}
+                />
+              ) : <div className="text-center py-20">Please log in.</div>
             } />
             <Route path="/contributor" element={
-                user ? (
-                    <ContributorDashboard 
-                        user={user} 
-                        images={images} 
-                        events={events} 
-                        collections={collections} 
-                        transactions={transactions} 
-                        onImageClick={handleOpenLightbox} 
-                        onUpdateData={(newImages) => setImages(newImages)} 
-                        categories={categories}
-                    />
-                ) : <div className="text-center py-20">Please log in.</div>
+              user ? (
+                <ContributorDashboard
+                  user={user}
+                  images={images}
+                  events={events}
+                  collections={collections}
+                  transactions={[]} // TODO: Fetch transactions internally in ContributorDashboard
+                  onImageClick={handleOpenLightbox}
+                  onUpdateData={(newImages) => setImages(newImages)}
+                  categories={categories}
+                />
+              ) : <div className="text-center py-20">Please log in.</div>
             } />
             <Route path="/admin" element={
-                user && user.role === 'Admin' ? (
-                    <AdminDashboard 
-                        onLogout={async () => { await auth.signOut(); setUser(null); navigate('/'); }} 
-                        onNavigate={handleNavigation} 
-                        images={images} setImages={setImages} 
-                        events={events} setEvents={setEvents} 
-                        interviews={interviews} setInterviews={setInterviews} 
-                        videos={videos} setVideos={setVideos} 
-                        collections={collections} setCollections={setCollections} 
-                        campaigns={campaigns} setCampaigns={setCampaigns} 
-                        subjects={subjects} setSubjects={setSubjects} 
-                        categories={categories} setCategories={setCategories}
-                        claims={claims} 
-                        transactions={transactions}
-                        users={allUsers} 
-                        setAllUsers={setAllUsers}
-                        onApproveClaim={async (id) => {
-                            const claim = claims.find(c => c.id === id);
-                            if (claim) {
-                                await ClaimService.updateStatus(id, 'Approved', claim.subjectId);
-                                setClaims(claims.map(c => c.id === id ? { ...c, status: 'Approved' } : c));
-                                setSubjects(subjects.map(s => s.id === claim.subjectId ? { ...s, isClaimed: true, ownerId: claim.claimantId } : s));
-                            }
-                        }} 
-                        onRejectClaim={async (id) => {
-                            const claim = claims.find(c => c.id === id);
-                            if (claim) {
-                                await ClaimService.updateStatus(id, 'Rejected', claim.subjectId);
-                                setClaims(claims.map(c => c.id === id ? { ...c, status: 'Rejected' } : c));
-                                setSubjects(subjects.map(s => s.id === claim.subjectId ? { ...s, isClaimed: false, ownerId: undefined } : s));
-                            }
-                        }} 
-                        onViewSubject={(sub) => handleNavigation('subject-profile', sub)} 
-                        settings={settings} 
-                        onSaveSettings={handleSaveSettings} 
-                    />
-                ) : <div className="text-center py-20">Unauthorized</div>
+              user && user.role === 'Admin' ? (
+                <AdminDashboard
+                  onLogout={async () => {
+                    const { getAuthInstance } = await import('./services/firebase');
+                    const auth = getAuthInstance();
+                    if (auth) await auth.signOut();
+                    setUser(null);
+                    navigate('/');
+                  }}
+                  onNavigate={handleNavigation}
+                  // Shared Public State
+                  subjects={subjects}
+                  setSubjects={setSubjects}
+                  categories={categories}
+                  setCategories={setCategories}
+                  onViewSubject={(sub) => handleNavigation('subject-profile', sub)}
+                  // Optional: Images for backward compat, though Admin fetches full list internally
+                  images={images}
+                  setImages={setImages}
+                  settings={settings}
+                  onSaveSettings={handleSaveSettings}
+                />
+              ) : <div className="text-center py-20">Unauthorized</div>
             } />
             <Route path="/booking" element={<BookingPage />} />
             <Route path="/licensing" element={<LicensingPage />} />
-        </Routes>
+
+            {/* Catch-all 404 Not Found Route */}
+            <Route path="*" element={<NotFound onNavigate={handleNavigation} />} />
+          </Routes>
+        </Suspense>
       </main>
 
-      <Lightbox 
-        image={selectedImage} 
-        video={selectedVideo} 
-        adCampaign={activeAd} 
-        isSaved={selectedImage ? savedImageIds.has(selectedImage.id) : false} 
-        isInCart={selectedImage ? cart.some(i => i.id === selectedImage.id) : selectedVideo ? cart.some(i => i.id === selectedVideo.id) : false} 
-        subjects={subjects} 
-        allImages={images} 
-        onClose={() => { setSelectedImage(null); setSelectedVideo(null); }} 
-        onSave={(item) => handleSaveItem(item)} 
-        onAddToCart={handleAddToCart} 
-        onSubjectClick={(s) => handleNavigation('subject-profile', s)} 
-        onLicenseClick={(item) => { setCheckoutItem(item); setIsCheckoutOpen(true); }} 
+      <Suspense fallback={null}>
+        <Footer onNavigate={handleNavigation} />
+      </Suspense>
+
+      <Lightbox
+        image={selectedImage}
+        video={selectedVideo}
+        adCampaign={adCampaign}
+        isSaved={selectedImage ? savedImageIds.has(selectedImage.id) : false}
+        isInCart={selectedImage ? cart.some(i => i.id === selectedImage.id) : selectedVideo ? cart.some(i => i.id === selectedVideo.id) : false}
+        subjects={subjects}
+        allImages={images}
+        onClose={() => { setSelectedImage(null); setSelectedVideo(null); setAdCampaign(undefined); }}
+        onSave={(item) => handleSaveItem(item)}
+        onAddToCart={handleAddToCart}
+        onSubjectClick={(s) => handleNavigation('subject-profile', s)}
+        onLicenseClick={(item) => { setCheckoutItem(item); setIsCheckoutOpen(true); }}
         onRelatedClick={(img) => handleOpenLightbox(img, images)}
         onNext={() => {
-            const idx = lightboxContextList.findIndex(i => i.id === selectedImage?.id);
-            if (idx !== -1 && idx < lightboxContextList.length - 1) {
-                const next = lightboxContextList[idx + 1];
-                setSelectedImage(next);
-                AnalyticsService.trackView('images', next.id);
-            }
+          const idx = lightboxContextList.findIndex(i => i.id === selectedImage?.id);
+          if (idx !== -1 && idx < lightboxContextList.length - 1) {
+            const next = lightboxContextList[idx + 1];
+            setSelectedImage(next);
+            import('./services/analyticsService').then(({ AnalyticsService }) => {
+              AnalyticsService.trackView('images', next.id);
+            });
+          }
         }}
         onPrev={() => {
-            const idx = lightboxContextList.findIndex(i => i.id === selectedImage?.id);
-            if (idx > 0) {
-                const prev = lightboxContextList[idx - 1];
-                setSelectedImage(prev);
-                AnalyticsService.trackView('images', prev.id);
-            }
+          const idx = lightboxContextList.findIndex(i => i.id === selectedImage?.id);
+          if (idx > 0) {
+            const prev = lightboxContextList[idx - 1];
+            setSelectedImage(prev);
+            import('./services/analyticsService').then(({ AnalyticsService }) => {
+              AnalyticsService.trackView('images', prev.id);
+            });
+          }
         }}
         hasNext={selectedImage ? lightboxContextList.findIndex(i => i.id === selectedImage.id) < lightboxContextList.length - 1 : false}
         hasPrev={selectedImage ? lightboxContextList.findIndex(i => i.id === selectedImage.id) > 0 : false}
@@ -673,27 +910,28 @@ export const App: React.FC = () => {
       <AuthModal isOpen={isAuthOpen} onClose={() => setIsAuthOpen(false)} onLogin={(u) => { setUser(u); setIsAuthOpen(false); }} />
       <CreditPurchaseModal isOpen={isCreditModalOpen} onClose={() => setIsCreditModalOpen(false)} onPurchase={handlePurchaseCredits} />
       <ClaimProfileModal isOpen={isClaimModalOpen} subject={activeSubject} onClose={() => setIsClaimModalOpen(false)} onSubmit={async (subId, data) => {
-          await ClaimService.submitClaim({ 
-              subjectId: subId, 
-              claimantId: user?.id, 
-              claimantName: data.name, 
-              claimantEmail: data.email, 
-              notes: data.notes, 
-              profileName: activeSubject?.name || 'Unknown', 
-              proofUrl: '' 
-          });
-          setIsClaimModalOpen(false);
-          alert("Claim submitted successfully.");
+        const { ClaimService } = await import('./services/claimService');
+        await ClaimService.submitClaim({
+          subjectId: subId,
+          claimantId: user?.id,
+          claimantName: data.name,
+          claimantEmail: data.email,
+          notes: data.notes,
+          profileName: activeSubject?.name || 'Unknown',
+          proofUrl: ''
+        });
+        setIsClaimModalOpen(false);
+        alert("Claim submitted successfully.");
       }} />
-      <EditSubjectModal 
-        isOpen={isEditSubjectModalOpen} 
+      <EditSubjectModal
+        isOpen={isEditSubjectModalOpen}
         subject={activeSubject}
-        subjectImages={activeSubject ? images.filter(i => i.taggedSubjects?.includes(activeSubject.id)) : []} 
-        onClose={() => setIsEditSubjectModalOpen(false)} 
+        subjectImages={activeSubject ? images.filter(i => i.taggedSubjects?.includes(activeSubject.id)) : []}
+        onClose={() => setIsEditSubjectModalOpen(false)}
         onUpdate={(updated) => {
-            setSubjects(prev => prev.map(s => s.id === updated.id ? updated : s));
-            if (activeSubject?.id === updated.id) setActiveSubject(updated);
-        }} 
+          setSubjects(prev => prev.map(s => s.id === updated.id ? updated : s));
+          if (activeSubject?.id === updated.id) setActiveSubject(updated);
+        }}
       />
       <GuestCheckoutModal isOpen={isCheckoutOpen} item={checkoutItem} onClose={() => setIsCheckoutOpen(false)} />
     </>

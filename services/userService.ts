@@ -1,5 +1,5 @@
 
-import { db } from './firebase';
+import { getDb } from './firebase';
 import { doc, getDoc, updateDoc, collection, addDoc, query, where, getDocs, deleteDoc } from 'firebase/firestore';
 import { User, GalleryImage, GalleryVideo } from '../types';
 
@@ -8,10 +8,12 @@ export const UserService = {
      * Purchase (Add) Credits to a user's account
      */
     addCredits: async (userId: string, amount: number, cost: number): Promise<User> => {
+        const db = getDb();
+        if (!db) throw new Error("Firebase not initialized");
         try {
             const userRef = doc(db, 'users', userId);
             const userSnap = await getDoc(userRef);
-            
+
             if (!userSnap.exists()) throw new Error("User not found");
             const userData = userSnap.data();
 
@@ -41,21 +43,23 @@ export const UserService = {
      * Spend (Deduct) Credits for items
      */
     spendCredits: async (userId: string, amount: number, items: any[]): Promise<User> => {
+        const db = getDb();
+        if (!db) throw new Error("Firebase not initialized");
         try {
             const userRef = doc(db, 'users', userId);
             const userSnap = await getDoc(userRef);
-            
+
             if (!userSnap.exists()) throw new Error("User not found");
             const userData = userSnap.data();
 
             if ((userData.credits || 0) < amount) throw new Error("Insufficient credits");
-            
+
             const newCredits = userData.credits - amount;
 
             await updateDoc(userRef, { credits: newCredits });
 
             // Log purchases
-            const batchPromises = items.map(item => 
+            const batchPromises = items.map(item =>
                 addDoc(collection(db, 'transactions'), {
                     itemId: item.id,
                     itemType: item.duration ? 'Video' : 'Image',
@@ -79,18 +83,20 @@ export const UserService = {
      * Get items purchased by the user
      */
     getPurchasedAssets: async (userId: string): Promise<(GalleryImage | GalleryVideo)[]> => {
+        const db = getDb();
+        if (!db) return [];
         try {
             const userSnap = await getDoc(doc(db, 'users', userId));
             if (!userSnap.exists()) return [];
             const userData = userSnap.data();
 
             const q = query(
-                collection(db, 'transactions'), 
+                collection(db, 'transactions'),
                 where('buyerEmail', '==', userData.email),
                 where('status', '==', 'Completed')
             );
             const txSnap = await getDocs(q);
-            
+
             const transactions: any[] = [];
             txSnap.forEach(d => transactions.push(d.data()));
 
@@ -104,18 +110,18 @@ export const UserService = {
             // Firestore 'in' query supports up to 10 items. For simplicity in this demo, we loop fetch if needed, 
             // or fetch all and filter in memory if dataset is small. 
             // Here we'll do simple fetches assuming small batches.
-            
+
             if (imageIds.length > 0) {
                 // Fetching via IDs in Firestore usually requires document references or batch get.
                 // Simplified: Fetch all images (which is cached) or query using 'in' (batches of 10)
                 // For 'surgical' code: iterate for now or use `where('id', 'in', ...)`
-                
+
                 // Chunking for 'in' query limitation of 10
                 for (let i = 0; i < imageIds.length; i += 10) {
                     const chunk = imageIds.slice(i, i + 10);
                     const imgQ = query(collection(db, 'images'), where('__name__', 'in', chunk)); // __name__ is doc ID
                     const imgSnap = await getDocs(imgQ);
-                    imgSnap.forEach(d => assets.push({id: d.id, ...d.data()} as GalleryImage));
+                    imgSnap.forEach(d => assets.push({ id: d.id, ...d.data() } as GalleryImage));
                 }
             }
 
@@ -124,7 +130,7 @@ export const UserService = {
                     const chunk = videoIds.slice(i, i + 10);
                     const vidQ = query(collection(db, 'videos'), where('__name__', 'in', chunk));
                     const vidSnap = await getDocs(vidQ);
-                    vidSnap.forEach(d => assets.push({id: d.id, ...d.data()} as GalleryVideo));
+                    vidSnap.forEach(d => assets.push({ id: d.id, ...d.data() } as GalleryVideo));
                 }
             }
 
@@ -137,6 +143,8 @@ export const UserService = {
     },
 
     getSavedItems: async (userId: string): Promise<string[]> => {
+        const db = getDb();
+        if (!db) return [];
         try {
             const q = query(collection(db, 'saved_items'), where('userId', '==', userId));
             const snap = await getDocs(q);
@@ -150,6 +158,8 @@ export const UserService = {
     },
 
     saveItem: async (userId: string, itemId: string): Promise<void> => {
+        const db = getDb();
+        if (!db) return;
         // Check existence first to prevent dupes (or use setDoc with composite ID)
         const q = query(collection(db, 'saved_items'), where('userId', '==', userId), where('itemId', '==', itemId));
         const snap = await getDocs(q);
@@ -159,6 +169,8 @@ export const UserService = {
     },
 
     unsaveItem: async (userId: string, itemId: string): Promise<void> => {
+        const db = getDb();
+        if (!db) return;
         const q = query(collection(db, 'saved_items'), where('userId', '==', userId), where('itemId', '==', itemId));
         const snap = await getDocs(q);
         snap.forEach(async (d) => {

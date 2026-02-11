@@ -11,20 +11,36 @@ interface HeroProps {
 export const Hero: React.FC<HeroProps> = ({ onSearch, settings }) => {
   const [query, setQuery] = useState('');
 
-  // Fallback defaults to ensure Hero always renders visibly
-  const bgImage = settings?.heroImage || "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop";
-  const title = settings?.heroTitle || "Find your vision.";
-  const subtitle = settings?.heroSubtitle || "Premium royalty-free assets.";
+  // Don't render until settings are loaded to avoid fallback flash
+  if (!settings) {
+    return (
+      <div className="relative w-full h-[320px] md:h-[400px] flex items-center justify-center overflow-hidden bg-zinc-900/50">
+        <div className="w-12 h-12 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
+
+  // Use settings directly - no fallbacks
+  const bgImage = settings.heroImage;
+  const title = settings.heroTitle;
+  const subtitle = settings.heroSubtitle;
 
   return (
     <div className="relative w-full h-[320px] md:h-[400px] flex items-center justify-center overflow-hidden">
       {/* Background with Blur & Overlay */}
       <div className="absolute inset-0 w-full h-full">
-         <img 
-            src={bgImage} 
-            alt="Hero Background" 
-            className="w-full h-full object-cover opacity-60 scale-105 transition-all duration-1000"
-        />
+        {bgImage && (
+          <img
+            src={bgImage}
+            alt="Hero Background"
+            fetchPriority="high"
+            loading="eager"
+            decoding="async"
+            width={1920}
+            height={400}
+            className="w-full h-full object-cover opacity-60 scale-105 transition-all duration-1000 animate-fade-in"
+          />
+        )}
         <div className="absolute inset-0 bg-background/40 backdrop-blur-sm"></div>
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-background/20 to-background"></div>
       </div>
@@ -32,36 +48,36 @@ export const Hero: React.FC<HeroProps> = ({ onSearch, settings }) => {
       {/* Content Container */}
       <div className="relative z-10 w-full max-w-4xl px-4 text-center flex flex-col items-center justify-center h-full pt-4">
         <div className="animate-slide-up w-full max-w-3xl">
-            
-            <h1 className="text-4xl md:text-6xl font-black tracking-tighter text-white mb-2 drop-shadow-2xl">
-                {title}
-            </h1>
-            
-            <p className="text-gray-300 text-sm md:text-lg mb-8 font-medium opacity-90 drop-shadow-lg">
-                {subtitle}
-            </p>
-            
-            <GlassSearchBar 
-                value={query}
-                onChange={setQuery}
-                onSearchClick={() => query.trim() && onSearch(query)}
-                placeholder="Search over 340 million assets..."
-                showButton={true}
-                className="mb-8 w-full shadow-2xl"
-            />
 
-            {/* Glass Pills */}
-            <div className="flex flex-wrap justify-center gap-2">
-                {['Nature', 'Business', 'Technology', 'People', 'Abstract'].map((pill) => (
-                    <button 
-                        key={pill}
-                        onClick={() => onSearch(pill)}
-                        className="px-4 py-1.5 rounded-full text-xs font-bold text-white/70 bg-white/5 hover:bg-white/10 border border-white/5 hover:border-white/20 backdrop-blur-lg transition-all hover:scale-105 hover:text-white"
-                    >
-                        {pill}
-                    </button>
-                ))}
-            </div>
+          <h1 className="text-4xl md:text-6xl font-black tracking-tighter text-white mb-2 drop-shadow-2xl">
+            {title}
+          </h1>
+
+          <p className="text-gray-300 text-sm md:text-lg mb-8 font-medium opacity-90 drop-shadow-lg">
+            {subtitle}
+          </p>
+
+          <GlassSearchBar
+            value={query}
+            onChange={setQuery}
+            onSearchClick={() => query.trim() && onSearch(query)}
+            placeholder="Search over 340 million assets..."
+            showButton={true}
+            className="mb-8 w-full shadow-2xl"
+          />
+
+          {/* Glass Pills */}
+          <div className="flex flex-wrap justify-center gap-2">
+            {['Nature', 'Business', 'Technology', 'People', 'Abstract'].map((pill) => (
+              <button
+                key={pill}
+                onClick={() => onSearch(pill)}
+                className="px-4 py-1.5 rounded-full text-xs font-bold text-white/70 bg-white/5 hover:bg-white/10 border border-white/5 hover:border-white/20 backdrop-blur-lg transition-all hover:scale-105 hover:text-white"
+              >
+                {pill}
+              </button>
+            ))}
+          </div>
 
         </div>
       </div>

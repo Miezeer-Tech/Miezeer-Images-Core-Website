@@ -1,0 +1,15 @@
+{
+  "projects": {
+    "default": "miezeer-images-c23fd"
+  },
+  "targets": {
+    "miezeer-images": {
+      "hosting": {
+        "live": [
+          "miezeer-images"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}

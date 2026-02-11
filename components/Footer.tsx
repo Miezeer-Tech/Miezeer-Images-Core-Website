@@ -10,7 +10,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
         <footer className="w-full bg-surface border-t border-white/10 pt-16 pb-8">
             <div className="max-w-7xl mx-auto px-4 sm:px-8">
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-12 mb-12">
-                    
+
                     {/* Brand */}
                     <div className="col-span-1 md:col-span-1">
                         <div className="flex items-center gap-2 mb-6">
@@ -23,9 +23,9 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                             Premium stock media marketplace for creative professionals. High-quality, royalty-free assets for any project.
                         </p>
                         <div className="flex gap-4">
-                            <a href="#" className="p-2 bg-white/5 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-colors"><Instagram size={18} /></a>
-                            <a href="#" className="p-2 bg-white/5 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-colors"><Twitter size={18} /></a>
-                            <a href="#" className="p-2 bg-white/5 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-colors"><Linkedin size={18} /></a>
+                            <a href="#" className="p-2 bg-white/5 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-colors" aria-label="Instagram"><Instagram size={18} /></a>
+                            <a href="#" className="p-2 bg-white/5 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-colors" aria-label="Twitter"><Twitter size={18} /></a>
+                            <a href="#" className="p-2 bg-white/5 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-colors" aria-label="LinkedIn"><Linkedin size={18} /></a>
                         </div>
                     </div>
 

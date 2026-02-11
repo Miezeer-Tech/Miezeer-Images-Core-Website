@@ -2,7 +2,7 @@
 import React, { useState, useRef, useMemo } from 'react';
 import { GalleryImage, GalleryVideo, Subject, Collection, Event, Category } from '../../types';
 import { Search, Plus, Edit2, Trash2, X, Save, Image as ImageIcon, Upload, Link as LinkIcon, FileVideo, User, Loader2, Layers, Calendar, Zap, AlertTriangle, CheckCircle, LayoutList, Grid, Tag, Files } from 'lucide-react';
-import { uploadToFirebase } from '../../services/firebase'; 
+import { uploadToFirebase } from '../../services/firebase';
 import { DataService } from '../../services/dataService';
 import { compressImage } from '../../services/imageCompression';
 
@@ -26,12 +26,12 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
     const [editingId, setEditingId] = useState<string | null>(null);
     const [uploadMode, setUploadMode] = useState<'single' | 'bulk'>('single');
     const [isUploading, setIsUploading] = useState(false);
-    const [uploadStatus, setUploadStatus] = useState(''); 
+    const [uploadStatus, setUploadStatus] = useState('');
     const fileInputRef = useRef<HTMLInputElement>(null);
     const bulkInputRef = useRef<HTMLInputElement>(null);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-    
+
     // State for subject filtering inside the modal
     const [subjectSearch, setSubjectSearch] = useState('');
 
@@ -42,7 +42,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
         url: '',
         optimizedUrl: '',
         description: '',
-        width: 0, 
+        width: 0,
         height: 0,
         taggedSubjects: [],
         collectionId: '',
@@ -73,13 +73,13 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
     const handleOpenModal = (item?: GalleryImage | GalleryVideo) => {
         if (item) {
             setEditingId(item.id);
-            
+
             // Auto-detect type based on properties to set context correctly
             const isVideo = 'duration' in item || (item.url && item.url.includes('videos'));
             setAssetType(isVideo ? 'video' : 'image');
 
-            setFormData({ 
-                ...item, 
+            setFormData({
+                ...item,
                 taggedSubjects: item.taggedSubjects || [],
                 collectionId: item.collectionId || '',
                 eventId: item.eventId || '',
@@ -99,7 +99,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
 
         const objectUrl = URL.createObjectURL(file);
         const isVideoFile = file.type.startsWith('video');
-        
+
         if (!isVideoFile) {
             const img = new Image();
             img.onload = () => {
@@ -128,13 +128,13 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsUploading(true);
-        
+
         if (uploadMode === 'bulk' && selectedFiles.length > 0) {
             await handleBulkUpload();
         } else {
             await handleSingleUpload();
         }
-        
+
         setIsUploading(false);
     };
 
@@ -145,11 +145,11 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
             let finalOptimizedUrl = formData.optimizedUrl || '';
             let finalWidth = formData.width;
             let finalHeight = formData.height;
-            
+
             // Determine if processing as video based on file type or current mode
             // If editing, use existing type logic unless new file overrides
-            const isVideo = selectedFile 
-                ? selectedFile.type.startsWith('video') 
+            const isVideo = selectedFile
+                ? selectedFile.type.startsWith('video')
                 : assetType === 'video';
 
             // Only upload if a new file is selected
@@ -187,7 +187,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
             if (isVideo) {
                 // Keep existing thumbnail if editing and not changing file
                 if (!payload.thumbnail || selectedFile) {
-                    payload.thumbnail = "https://images.unsplash.com/photo-1536240478700-b869070f9279?q=80&w=1000&auto=format&fit=crop";
+                    payload.thumbnail = "";
                 }
                 if (!payload.duration) payload.duration = "0:00";
             }
@@ -261,13 +261,13 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                 };
 
                 if (isVideo) {
-                    payload.thumbnail = "https://images.unsplash.com/photo-1536240478700-b869070f9279?q=80&w=1000&auto=format&fit=crop";
+                    payload.thumbnail = "";
                     payload.duration = "0:00";
                 }
 
                 const collectionName = isVideo ? 'videos' : 'images';
                 const created = await DataService.create(collectionName, payload);
-                
+
                 if (created) {
                     if (isVideo) newVideos.push(created as GalleryVideo);
                     else newImages.push(created as GalleryImage);
@@ -280,7 +280,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
 
         if (newImages.length > 0) setImages(prev => [...newImages, ...prev]);
         if (newVideos.length > 0) setVideos(prev => [...newVideos, ...prev]);
-        
+
         setIsModalOpen(false);
         alert(`Successfully uploaded ${success} assets.`);
     };
@@ -290,12 +290,12 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
         e.stopPropagation();
 
         if (!window.confirm('Are you sure you want to delete this asset? This cannot be undone.')) return;
-        
+
         const collectionName = assetType === 'video' ? 'videos' : 'images';
-        
+
         try {
             await DataService.delete(collectionName, id);
-            
+
             // Optimistic update
             if (assetType === 'video') {
                 setVideos(prev => prev.filter(v => v.id !== id));
@@ -308,7 +308,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
         }
     };
 
-    const filteredItems = (assetType === 'video' ? videos : images).filter(item => 
+    const filteredItems = (assetType === 'video' ? videos : images).filter(item =>
         (filter === 'All' || item.category === filter) &&
         item.title.toLowerCase().includes(search.toLowerCase())
     );
@@ -330,13 +330,13 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                 <div className="flex items-center gap-4 flex-1">
                     {/* Asset Type Toggle */}
                     <div className="bg-surface p-1 rounded-xl border border-white/10 flex">
-                        <button 
+                        <button
                             onClick={() => { setAssetType('image'); setSearch(''); }}
                             className={`px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${assetType === 'image' ? 'bg-primary text-black' : 'text-gray-400 hover:text-white'}`}
                         >
                             <ImageIcon size={16} /> Images
                         </button>
-                        <button 
+                        <button
                             onClick={() => { setAssetType('video'); setSearch(''); }}
                             className={`px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${assetType === 'video' ? 'bg-primary text-black' : 'text-gray-400 hover:text-white'}`}
                         >
@@ -347,10 +347,10 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                     <div className="relative flex-1 max-w-md">
                         <div className="relative">
                             <Search className="absolute left-3 top-2.5 text-gray-500 z-10" size={18} />
-                            <input 
+                            <input
                                 id="asset-search"
                                 name="search"
-                                type="text" 
+                                type="text"
                                 placeholder={`Search ${assetType}s...`}
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
@@ -358,8 +358,8 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                             />
                         </div>
                     </div>
-                    
-                    <select 
+
+                    <select
                         id="category-filter"
                         name="categoryFilter"
                         value={filter}
@@ -371,20 +371,20 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                             <option key={cat.id} value={cat.name}>{cat.name}</option>
                         ))}
                     </select>
-                    
+
                     <div className="flex bg-surface p-1 rounded-xl border border-white/10">
-                        <button onClick={() => setViewMode('grid')} className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white'}`}><Grid size={18} /></button>
-                        <button onClick={() => setViewMode('list')} className={`p-2 rounded-lg transition-all ${viewMode === 'list' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white'}`}><LayoutList size={18} /></button>
+                        <button onClick={() => setViewMode('grid')} className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white'}`} aria-label="Grid View"><Grid size={18} /></button>
+                        <button onClick={() => setViewMode('list')} className={`p-2 rounded-lg transition-all ${viewMode === 'list' ? 'bg-white/10 text-white' : 'text-gray-400 hover:text-white'}`} aria-label="List View"><LayoutList size={18} /></button>
                     </div>
                 </div>
                 <div className="flex gap-2">
-                    <button 
+                    <button
                         onClick={() => handleOpenModal()}
                         className="bg-primary hover:bg-green-500 text-black font-bold px-6 py-2 rounded-xl flex items-center gap-2 transition-colors shadow-lg"
                     >
                         <Plus size={18} /> Upload {assetType === 'video' ? 'Video' : 'Image'}
                     </button>
-                    <button 
+                    <button
                         onClick={() => { resetForm(); setUploadMode('bulk'); setIsModalOpen(true); }}
                         className="bg-white/10 hover:bg-white/20 text-white font-bold px-6 py-2 rounded-xl flex items-center gap-2 border border-white/10 transition-colors"
                     >
@@ -410,7 +410,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                                             ) : (
                                                 <img src={(item as GalleryImage).optimizedUrl || item.url} className="w-full h-full object-cover" />
                                             )}
-                                            {assetType === 'video' && <div className="absolute inset-0 flex items-center justify-center"><FileVideo size={16} className="text-white/80"/></div>}
+                                            {assetType === 'video' && <div className="absolute inset-0 flex items-center justify-center"><FileVideo size={16} className="text-white/80" /></div>}
                                         </div>
                                     </td>
                                     <td className="p-4 font-medium text-white">{item.title}</td>
@@ -420,8 +420,8 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                                     </td>
                                     <td className="p-4 text-right">
                                         <div className="flex justify-end gap-2">
-                                            <button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white"><Edit2 size={16} /></button>
-                                            <button onClick={(e) => handleDelete(e, item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-red-400"><Trash2 size={16} /></button>
+                                            <button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white" aria-label="Edit Asset"><Edit2 size={16} /></button>
+                                            <button onClick={(e) => handleDelete(e, item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-red-400" aria-label="Delete Asset"><Trash2 size={16} /></button>
                                         </div>
                                     </td>
                                 </tr>
@@ -433,12 +433,12 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                 /* Masonry Layout for Grid View to show Full Images */
                 <div className="columns-2 md:columns-3 lg:columns-4 xl:columns-5 gap-4 space-y-4">
                     {filteredItems.map((item) => (
-                        <div 
-                            key={item.id} 
+                        <div
+                            key={item.id}
                             className="break-inside-avoid relative group rounded-xl overflow-hidden bg-surface border border-white/10 mb-4"
                         >
                             {/* Click Area for Edit */}
-                            <div 
+                            <div
                                 className="relative w-full bg-black/20 cursor-pointer"
                                 onClick={() => handleOpenModal(item)}
                             >
@@ -448,29 +448,31 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                                         <div className="absolute inset-0 flex items-center justify-center"><FileVideo size={32} className="text-white/50" /></div>
                                     </div>
                                 ) : (
-                                    <img 
-                                        src={(item as GalleryImage).optimizedUrl || item.url} 
-                                        alt={item.title} 
-                                        className="w-full h-auto block" 
+                                    <img
+                                        src={(item as GalleryImage).optimizedUrl || item.url}
+                                        alt={item.title}
+                                        className="w-full h-auto block"
                                         loading="lazy"
                                     />
                                 )}
                             </div>
-                            
+
                             {/* Overlay for Actions - Pointer Events Logic Fixed */}
                             <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-3 z-10 pointer-events-none">
                                 <div className="flex justify-end gap-2 pointer-events-auto">
-                                    <button 
+                                    <button
                                         onClick={() => handleOpenModal(item)}
-                                        className="p-2 bg-white/20 hover:bg-white/40 rounded-full text-white backdrop-blur-md transition-colors shadow-lg"
+                                        className="p-2 bg-white/20 hover:bg-white/40 rounded-full text-white backdrop-blur-md transition-colors shadow-lg pointer-events-auto"
                                         title="Edit"
+                                        aria-label="Edit Asset"
                                     >
                                         <Edit2 size={14} />
                                     </button>
-                                    <button 
+                                    <button
                                         onClick={(e) => handleDelete(e, item.id)}
-                                        className="p-2 bg-red-500/20 hover:bg-red-500/40 rounded-full text-red-400 backdrop-blur-md transition-colors shadow-lg"
+                                        className="p-2 bg-red-500/20 hover:bg-red-500/40 rounded-full text-red-400 backdrop-blur-md transition-colors shadow-lg pointer-events-auto"
                                         title="Delete"
+                                        aria-label="Delete Asset"
                                     >
                                         <Trash2 size={14} />
                                     </button>
@@ -494,9 +496,9 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                                 {uploadMode === 'bulk' ? <Files className="text-primary" /> : assetType === 'video' ? <FileVideo className="text-primary" /> : <ImageIcon className="text-primary" />}
                                 {editingId ? `Edit ${assetType === 'video' ? 'Video' : 'Image'}` : uploadMode === 'bulk' ? `Bulk Upload` : `Upload ${assetType === 'video' ? 'Video' : 'Image'}`}
                             </h2>
-                            <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-white"><X size={20} /></button>
+                            <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-white" aria-label="Close modal"><X size={20} /></button>
                         </div>
-                        
+
                         <form onSubmit={handleSave} className="p-6 space-y-6">
                             {/* Mode Toggle (only for new uploads) */}
                             {!editingId && (
@@ -552,14 +554,14 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                             {uploadMode === 'single' && (
                                 <div>
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Display Title</label>
-                                    <input id="asset-title" name="title" type="text" required value={formData.title} onChange={(e) => setFormData({...formData, title: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" />
+                                    <input id="asset-title" name="title" type="text" required value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" />
                                 </div>
                             )}
 
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Category</label>
-                                    <select id="asset-category" name="category" value={formData.category} onChange={(e) => setFormData({...formData, category: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
+                                    <select id="asset-category" name="category" value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
                                         {categories.map(cat => <option key={cat.id} value={cat.name}>{cat.name}</option>)}
                                     </select>
                                 </div>
@@ -567,8 +569,8 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Association</label>
                                     <select id="asset-association" name="association" value={formData.eventId || formData.collectionId || ''} onChange={(e) => {
                                         const id = e.target.value;
-                                        if (events.some(ev => ev.id === id)) setFormData({...formData, eventId: id, collectionId: ''});
-                                        else setFormData({...formData, collectionId: id, eventId: ''});
+                                        if (events.some(ev => ev.id === id)) setFormData({ ...formData, eventId: id, collectionId: '' });
+                                        else setFormData({ ...formData, collectionId: id, eventId: '' });
                                     }} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
                                         <option value="">None</option>
                                         <optgroup label="Events">
@@ -583,8 +585,8 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
 
                             <div className="flex gap-3 pt-4 border-t border-white/10">
                                 <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 py-3 text-gray-400 font-medium">Cancel</button>
-                                <button 
-                                    type="submit" 
+                                <button
+                                    type="submit"
                                     disabled={!canSubmit}
                                     className="flex-1 bg-primary hover:bg-green-500 text-black font-bold py-3 rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
