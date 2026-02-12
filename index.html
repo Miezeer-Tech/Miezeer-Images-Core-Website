@@ -145,6 +145,7 @@
     // Polyfill for process.env to prevent crashes
     window.process = window.process || { env: { API_KEY: "" } };
   </script>
+  <base href="/" />
 </head>
 
 <body class="bg-background text-white antialiased overflow-x-hidden">
@@ -154,7 +155,7 @@
       <div class="logo"></div>
     </div>
   </div>
-  <script type="module" src="./index.tsx"></script>
+  <script type="module" src="/index.tsx"></script>
 </body>
 
 </html>
