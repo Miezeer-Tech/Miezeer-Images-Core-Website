@@ -72,6 +72,10 @@
                 "function": "ssr"
             },
             {
+                "source": "/search",
+                "function": "ssr"
+            },
+            {
                 "source": "**",
                 "destination": "/index.html"
             }

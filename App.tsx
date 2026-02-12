@@ -218,17 +218,21 @@ const SubjectProfileWrapper = ({ subjects, images, videos, onImageClick, onVideo
   );
 };
 
-const SearchWrapper = ({ images, subjects, onImageClick, onSubjectClick, isDataLoaded }: any) => {
+const SearchWrapper = ({ images, subjects, onImageClick, onSubjectClick, isDataLoaded, ssrResults }: any) => {
   const location = useLocation();
   const query = new URLSearchParams(location.search).get('q') || '';
 
-  if (!isDataLoaded && images.length === 0 && subjects.length === 0) return <LoadingFallback />;
+  // Use SSR results if available for instant paint, otherwise fallback to global data
+  const effectiveImages = ssrResults?.images?.length > 0 ? ssrResults.images : images;
+  const effectiveSubjects = ssrResults?.subjects?.length > 0 ? ssrResults.subjects : subjects;
 
-  const filteredImages = images.filter((i: GalleryImage) =>
+  if (!isDataLoaded && effectiveImages.length === 0 && effectiveSubjects.length === 0) return <LoadingFallback />;
+
+  const filteredImages = effectiveImages.filter((i: GalleryImage) =>
     i.title.toLowerCase().includes(query.toLowerCase()) ||
     i.category?.toLowerCase().includes(query.toLowerCase())
   );
-  const filteredSubjects = subjects.filter((s: Subject) =>
+  const filteredSubjects = effectiveSubjects.filter((s: Subject) =>
     s.name.toLowerCase().includes(query.toLowerCase())
   );
 
@@ -263,6 +267,14 @@ export const App: React.FC = () => {
     // Hydrate from server-injected settings for immediate LCP
     if (typeof window !== 'undefined' && (window as any).INITIAL_SETTINGS) {
       return (window as any).INITIAL_SETTINGS as SiteSettings;
+    }
+    return null;
+  });
+
+  // --- Search Hydration ---
+  const [ssrSearchResults, setSsrSearchResults] = useState<{ images: GalleryImage[], subjects: Subject[] } | null>(() => {
+    if (typeof window !== 'undefined' && (window as any).INITIAL_SEARCH_RESULTS) {
+      return (window as any).INITIAL_SEARCH_RESULTS;
     }
     return null;
   });
@@ -901,7 +913,7 @@ export const App: React.FC = () => {
               />
             } />
             <Route path="/search" element={
-              <SearchWrapper images={images} subjects={subjects} onImageClick={(img: GalleryImage) => handleOpenLightbox(img)} onSubjectClick={(s: Subject) => handleNavigation('subject-profile', s)} isDataLoaded={isDataLoaded} />
+              <SearchWrapper images={images} subjects={subjects} onImageClick={(img: GalleryImage) => handleOpenLightbox(img)} onSubjectClick={(s: Subject) => handleNavigation('subject-profile', s)} isDataLoaded={isDataLoaded} ssrResults={ssrSearchResults} />
             } />
             <Route path="/cart" element={
               <CartView

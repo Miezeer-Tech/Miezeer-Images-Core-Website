@@ -386,6 +386,78 @@ app.get('/interviews/:slug', async (req, res) => {
     }
 });
 
+// Handler for /search
+app.get('/search', async (req, res) => {
+    const query = (req.query.q || '').trim();
+
+    // Refresh settings if stale
+    if (Date.now() - settingsCache.lastUpdated > CACHE_TTL) {
+        fetchSettings(); // async refresh
+    }
+
+    let html = indexHtml;
+
+    if (!query) {
+        res.send(indexHtml);
+        return;
+    }
+
+    try {
+        console.log(`[SEO] Search SSR for: "${query}"`);
+
+        // Search Subjects by Name (partial match fallback might be slow, so we do simple startMatch or just get few)
+        // For actual search we might want to use a collection search if Firestore supports it well, 
+        // or just fetch all and filter if it's small enough (temporary fix).
+        // Best approach for now: fetch recent and filter, or just search by name.
+        const subjectsRef = db.collection('subjects');
+        const subjectsSnap = await subjectsRef.get(); // Subjects are usually relatively few
+        const foundSubjects = [];
+        subjectsSnap.forEach(doc => {
+            const data = doc.data();
+            if (data.name && data.name.toLowerCase().includes(query.toLowerCase())) {
+                foundSubjects.push({ id: doc.id, ...data });
+            }
+        });
+
+        // Search Images by Title
+        const imagesRef = db.collection('images');
+        // Simple case: fetch 40 newest images and filter
+        const imagesSnap = await imagesRef.orderBy('createdAt', 'desc').limit(100).get();
+        const foundImages = [];
+        imagesSnap.forEach(doc => {
+            const data = doc.data();
+            if ((data.title && data.title.toLowerCase().includes(query.toLowerCase())) ||
+                (data.category && data.category.toLowerCase().includes(query.toLowerCase()))) {
+                foundImages.push({ id: doc.id, ...data });
+            }
+        });
+
+        const title = `Search results for "${query}" - Miezeer Images`;
+        const description = `Find editorial images and professional profiles for "${query}" on Miezeer Images.`;
+
+        // Inject Meta
+        html = html.replace('<title>Miezeer Images</title>', `<title>${title}</title>`);
+
+        const metaTags = `
+        <meta name="description" content="${description}">
+        <meta property="og:title" content="${title}">
+        <meta property="og:description" content="${description}">
+        <meta property="og:url" content="https://miezeerimages.com/search?q=${encodeURIComponent(query)}">
+        <meta name="twitter:title" content="${title}">
+        <meta name="twitter:description" content="${description}">
+        <script>window.INITIAL_SEARCH_RESULTS = ${JSON.stringify({ images: foundImages, subjects: foundSubjects })};</script>
+        <script>window.INITIAL_SETTINGS = ${JSON.stringify(settingsCache.data)};</script>
+      `;
+
+        html = html.replace('</head>', `${metaTags}\n</head>`);
+        res.send(html);
+
+    } catch (error) {
+        console.error("Search SSR Error:", error);
+        res.status(500).send(indexHtml);
+    }
+});
+
 // Fallback for everything else (if routed here)
 app.get('*', (req, res) => {
     res.send(indexHtml);
