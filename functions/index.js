@@ -201,6 +201,154 @@ app.get('/profile/:slug', async (req, res) => {
     }
 });
 
+// Handler for /events/:slug
+app.get('/events/:slug', async (req, res) => {
+    const { slug } = req.params;
+
+    // Refresh settings if stale
+    if (Date.now() - settingsCache.lastUpdated > CACHE_TTL) {
+        fetchSettings(); // async refresh
+    }
+
+    let html = indexHtml;
+
+    try {
+        const eventsRef = db.collection('events');
+        let event = null;
+
+        // 1. Try direct slug match
+        const snapshot = await eventsRef.where('slug', '==', slug).limit(1).get();
+
+        if (!snapshot.empty) {
+            event = snapshot.docs[0].data();
+            event.id = snapshot.docs[0].id;
+        } else {
+            // 2. Fallback: Search all events for a generated slug match
+            console.log(`[SEO] Event slug mismatch for: ${slug}. Trying brute force fallback.`);
+            const allSnap = await eventsRef.get();
+            for (const doc of allSnap.docs) {
+                const data = doc.data();
+                if (data.title && generateSlug(data.title) === slug) {
+                    event = data;
+                    event.id = doc.id;
+                    break;
+                }
+                if (doc.id === slug) {
+                    event = data;
+                    event.id = doc.id;
+                    break;
+                }
+            }
+        }
+
+        if (!event) {
+            console.log(`[SEO] Event truly not found: ${slug}`);
+            res.send(indexHtml);
+            return;
+        }
+
+        const title = `${event.title} - Miezeer Images`;
+        const description = event.description ? event.description.substring(0, 160) : `View coverage of ${event.title} on Miezeer Images. High-quality editorial media.`;
+        const image = event.coverImage || settingsCache.data.eventsImage || 'https://miezeerimages.com/assets/default-event.png';
+
+        // Inject Meta
+        html = html.replace('<title>Miezeer Images</title>', `<title>${title}</title>`);
+
+        const metaTags = `
+        <meta name="description" content="${description.replace(/"/g, '&quot;')}">
+        <meta property="og:title" content="${title.replace(/"/g, '&quot;')}">
+        <meta property="og:description" content="${description.replace(/"/g, '&quot;')}">
+        <meta property="og:image" content="${image}">
+        <meta property="og:url" content="https://miezeerimages.com/events/${slug}">
+        <meta name="twitter:card" content="summary_large_image">
+        <script>window.INITIAL_EVENT = ${JSON.stringify(event)};</script>
+        <script>window.INITIAL_SETTINGS = ${JSON.stringify(settingsCache.data)};</script>
+      `;
+
+        html = html.replace('</head>', `${metaTags}\n</head>`);
+        console.log(`[SEO] Injected tags for event ${slug}`);
+        res.send(html);
+
+    } catch (error) {
+        console.error("Event SSR Error:", error);
+        res.status(500).send(indexHtml);
+    }
+});
+
+// Handler for /interviews/:slug
+app.get('/interviews/:slug', async (req, res) => {
+    const { slug } = req.params;
+
+    // Refresh settings if stale
+    if (Date.now() - settingsCache.lastUpdated > CACHE_TTL) {
+        fetchSettings(); // async refresh
+    }
+
+    let html = indexHtml;
+
+    try {
+        const interviewsRef = db.collection('interviews');
+        let interview = null;
+
+        // 1. Try direct slug match
+        const snapshot = await interviewsRef.where('slug', '==', slug).limit(1).get();
+
+        if (!snapshot.empty) {
+            interview = snapshot.docs[0].data();
+            interview.id = snapshot.docs[0].id;
+        } else {
+            // 2. Fallback: Search all interviews for a generated slug match
+            console.log(`[SEO] Interview slug mismatch for: ${slug}. Trying brute force fallback.`);
+            const allSnap = await interviewsRef.get();
+            for (const doc of allSnap.docs) {
+                const data = doc.data();
+                if (data.title && generateSlug(data.title) === slug) {
+                    interview = data;
+                    interview.id = doc.id;
+                    break;
+                }
+                if (doc.id === slug) {
+                    interview = data;
+                    interview.id = doc.id;
+                    break;
+                }
+            }
+        }
+
+        if (!interview) {
+            console.log(`[SEO] Interview truly not found: ${slug}`);
+            res.send(indexHtml);
+            return;
+        }
+
+        const title = `${interview.title} - Miezeer Images`;
+        const description = interview.description ? interview.description.substring(0, 160) : `Watch the exclusive interview ${interview.title} on Miezeer Images. Professional editorial videos.`;
+        const image = interview.coverImage || settingsCache.data.interviewsImage || 'https://miezeerimages.com/assets/default-interview.png';
+
+        // Inject Meta
+        html = html.replace('<title>Miezeer Images</title>', `<title>${title}</title>`);
+
+        const metaTags = `
+        <meta name="description" content="${description.replace(/"/g, '&quot;')}">
+        <meta property="og:title" content="${title.replace(/"/g, '&quot;')}">
+        <meta property="og:description" content="${description.replace(/"/g, '&quot;')}">
+        <meta property="og:image" content="${image}">
+        <meta property="og:url" content="https://miezeerimages.com/interviews/${slug}">
+        <meta name="twitter:card" content="summary_large_image">
+        <script>window.INITIAL_INTERVIEW = ${JSON.stringify(interview)};</script>
+        <script>window.INITIAL_SETTINGS = ${JSON.stringify(settingsCache.data)};</script>
+      `;
+
+        html = html.replace('</head>', `${metaTags}\n</head>`);
+        console.log(`[SEO] Injected tags for interview ${slug}`);
+        res.send(html);
+
+    } catch (error) {
+        console.error("Interview SSR Error:", error);
+        res.status(500).send(indexHtml);
+    }
+});
+
 // Fallback for everything else (if routed here)
 app.get('*', (req, res) => {
     res.send(indexHtml);

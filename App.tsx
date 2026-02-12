@@ -67,22 +67,22 @@ const generateSlug = (name: string): string => {
 };
 
 // --- Route Wrappers for ID Lookup ---
-const EventDetailsWrapper = ({ events, images, onImageClick, subjects, navigate, isDataLoaded }: any) => {
+const EventDetailsWrapper = ({ events, images, onImageClick, subjects, navigate, isDataLoaded, onNavigate }: any) => {
   const { slug } = useParams();
   const event = events.find((e: Event) => e.slug === slug || e.id === slug);
 
   if (!isDataLoaded && !event) return <LoadingFallback />;
-  if (isDataLoaded && !event) return <div className="text-center py-20 text-gray-500">Event not found.</div>;
+  if (isDataLoaded && !event) return <NotFound onNavigate={onNavigate} />;
 
   return event ? <EventDetails event={event} images={images.filter((i: GalleryImage) => i.eventId === event.id)} onBack={() => navigate(-1)} onImageClick={onImageClick} subjects={subjects} /> : null;
 };
 
-const InterviewDetailsWrapper = ({ interviews, videos, onVideoClick, navigate, isDataLoaded }: any) => {
+const InterviewDetailsWrapper = ({ interviews, videos, onVideoClick, navigate, isDataLoaded, onNavigate }: any) => {
   const { slug } = useParams();
   const interview = interviews.find((i: Interview) => i.slug === slug || i.id === slug);
 
   if (!isDataLoaded && !interview) return <LoadingFallback />;
-  if (isDataLoaded && !interview) return <div className="text-center py-20 text-gray-500">Interview not found.</div>;
+  if (isDataLoaded && !interview) return <NotFound onNavigate={onNavigate} />;
 
   return interview ? <InterviewDetails interview={interview} videos={videos.filter((v: GalleryVideo) => v.eventId === interview.id)} onBack={() => navigate(-1)} onVideoClick={onVideoClick} /> : null;
 };
@@ -787,13 +787,13 @@ export const App: React.FC = () => {
               <EventsGrid events={events} images={images} subjects={subjects} onEventClick={(e) => handleNavigation('event-details', e)} />
             } />
             <Route path="/events/:slug" element={
-              <EventDetailsWrapper events={events} images={images} onImageClick={(img) => handleOpenLightbox(img)} subjects={subjects} navigate={navigate} isDataLoaded={isDataLoaded} />
+              <EventDetailsWrapper events={events} images={images} onImageClick={(img) => handleOpenLightbox(img)} subjects={subjects} navigate={navigate} isDataLoaded={isDataLoaded} onNavigate={handleNavigation} />
             } />
             <Route path="/interviews" element={
               <InterviewsGallery interviews={interviews} onInterviewClick={(i) => handleNavigation('interview-details', i)} />
             } />
             <Route path="/interviews/:slug" element={
-              <InterviewDetailsWrapper interviews={interviews} videos={videos} onVideoClick={handleOpenVideo} navigate={navigate} isDataLoaded={isDataLoaded} />
+              <InterviewDetailsWrapper interviews={interviews} videos={videos} onVideoClick={handleOpenVideo} navigate={navigate} isDataLoaded={isDataLoaded} onNavigate={handleNavigation} />
             } />
             <Route path="/profile/:slug" element={
               <SubjectProfileWrapper

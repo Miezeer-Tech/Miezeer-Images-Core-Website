@@ -27,7 +27,8 @@ const COLLECTION_MAP: Record<string, string> = {
     'campaigns': 'campaigns',
     'videos': 'videos',
     'users': 'users',
-    'transactions': 'transactions'
+    'transactions': 'transactions',
+    'claims': 'profile_claims'
 };
 
 /**
@@ -61,9 +62,12 @@ export const DataService = {
                 return results.sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0));
             }
 
+            // Determine the correct sorting field
+            const sortField = resource === 'claims' ? 'submittedAt' : 'createdAt';
+
             // Firestore excludes documents missing the 'orderBy' field.
             // We try the sorted query first for the best UX.
-            let q = query(collection(db, colName), orderBy('createdAt', 'desc'));
+            let q = query(collection(db, colName), orderBy(sortField, 'desc'));
 
             if (limitCount) {
                 q = query(q, limit(limitCount));
@@ -219,10 +223,19 @@ export const DataService = {
         if (!db) return () => { };
 
         const colName = COLLECTION_MAP[resource] || resource;
-        let q = query(collection(db, colName), orderBy('createdAt', 'desc'));
+        let q;
 
-        if (limitCount) {
-            q = query(q, limit(limitCount));
+        if (resource === 'users') {
+            // For users, don't use orderBy by default as it filters out users missing the createdAt field
+            q = limitCount
+                ? query(collection(db, colName), limit(limitCount))
+                : query(collection(db, colName));
+        } else {
+            const sortField = resource === 'claims' ? 'submittedAt' : 'createdAt';
+            q = query(collection(db, colName), orderBy(sortField, 'desc'));
+            if (limitCount) {
+                q = query(q, limit(limitCount));
+            }
         }
 
         return onSnapshot(q, (snapshot) => {
