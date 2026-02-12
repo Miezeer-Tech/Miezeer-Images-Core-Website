@@ -77,7 +77,7 @@ export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], 
    const remainingCount = Math.max(0, displayImages.length - visibleCount);
 
    // Use the production domain for the shareable link as requested
-   const shareUrl = `https://www.miezeerimages.com/events/${event.slug || event.id}`;
+   const shareUrl = `https://miezeerimages.com/events/${event.slug || event.id}`;
 
    const handleCopy = () => {
       navigator.clipboard.writeText(shareUrl);
