@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Save, Upload, User, Instagram, Twitter, Linkedin, Check, Loader2, Image as ImageIcon, Eye, EyeOff, ArrowUp, ArrowDown } from 'lucide-react';
-import { Subject, GalleryImage } from '../types';
+import { Subject, GalleryImage, GalleryVideo } from '../types';
 import { DataService } from '../services/dataService';
 import { uploadToFirebase } from '../services/firebase';
 import { compressImage } from '../services/imageCompression';
@@ -22,23 +22,59 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({ isOpen, subj
     // Local media config for reordering/hiding
     const [localMediaConfig, setLocalMediaConfig] = useState<NonNullable<Subject['mediaConfig']>>({});
 
+    const [fetchedAssets, setFetchedAssets] = useState<(GalleryImage | GalleryVideo)[]>([]);
+    const [isLoadingImages, setIsLoadingImages] = useState(false);
+
     useEffect(() => {
         if (subject) {
             setFormData({ ...subject });
             setLocalMediaConfig(subject.mediaConfig || {});
-        }
-    }, [subject, isOpen]);
 
-    const managedImages = useMemo(() => {
-        // Sort images based on local config or newest first fallback
-        return [...subjectImages].sort((a, b) => {
+            // Fetch comprehensive list of assets (images and videos) for this subject
+            const loadAssets = async () => {
+                setIsLoadingImages(true);
+                try {
+                    // 1. Fetch Images (Direct + Tagged)
+                    const directImages = await DataService.getByField<GalleryImage>('images', 'subjectId', subject.id);
+                    const taggedImages = await DataService.getByField<GalleryImage>('images', 'taggedSubjects', subject.id, 'array-contains');
+
+                    // 2. Fetch Videos (Direct + Tagged)
+                    const directVideos = await DataService.getByField<GalleryVideo>('videos', 'subjectId', subject.id);
+                    const taggedVideos = await DataService.getByField<GalleryVideo>('videos', 'taggedSubjects', subject.id, 'array-contains');
+
+                    // 3. Deduplicate and Merge
+                    const map = new Map<string, GalleryImage | GalleryVideo>();
+
+                    // Add props first (if any)
+                    subjectImages.forEach(img => map.set(img.id, img));
+
+                    // Add fetched items
+                    directImages.forEach(img => map.set(img.id, img));
+                    taggedImages.forEach(img => map.set(img.id, img));
+                    directVideos.forEach(v => map.set(v.id, v));
+                    taggedVideos.forEach(v => map.set(v.id, v));
+
+                    setFetchedAssets(Array.from(map.values()));
+                } catch (error) {
+                    console.error("Failed to load subject assets for editor", error);
+                } finally {
+                    setIsLoadingImages(false);
+                }
+            };
+            loadAssets();
+        }
+    }, [subject, isOpen]); // Re-run when subject/open changes (subjectImages is treated as initial/fallback)
+
+    const managedAssets = useMemo(() => {
+        // Use fetchedAssets which now contains merged result
+        return [...fetchedAssets].sort((a, b) => {
             const orderA = localMediaConfig[a.id]?.order ?? 99999;
             const orderB = localMediaConfig[b.id]?.order ?? 99999;
 
             if (orderA !== orderB) return orderA - orderB;
             return b.createdAt - a.createdAt;
         });
-    }, [subjectImages, localMediaConfig]);
+    }, [fetchedAssets, localMediaConfig]);
 
     const toggleVisibility = (imageId: string) => {
         setLocalMediaConfig(prev => ({
@@ -51,14 +87,14 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({ isOpen, subj
     };
 
     const moveImage = (index: number, direction: 'up' | 'down') => {
-        if (index < 0 || index >= managedImages.length) return;
+        if (index < 0 || index >= managedAssets.length) return;
         if (direction === 'up' && index === 0) return;
-        if (direction === 'down' && index === managedImages.length - 1) return;
+        if (direction === 'down' && index === managedAssets.length - 1) return;
 
         const newIndex = direction === 'up' ? index - 1 : index + 1;
 
-        const itemA = managedImages[index];
-        const itemB = managedImages[newIndex];
+        const itemA = managedAssets[index];
+        const itemB = managedAssets[newIndex];
 
         setLocalMediaConfig(prev => ({
             ...prev,
@@ -109,7 +145,7 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({ isOpen, subj
     };
 
     // Preview data based on local changes
-    const previewImages = managedImages.filter(img => !localMediaConfig[img.id]?.isHidden);
+    const previewAssets = managedAssets.filter(asset => !localMediaConfig[asset.id]?.isHidden);
 
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/95 backdrop-blur-md p-2 sm:p-4 animate-fade-in">
@@ -219,23 +255,40 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({ isOpen, subj
                                         <p className="text-gray-300 text-xs mt-1">Use the arrows to reorder how images appear. Use the eye to hide assets without deleting them.</p>
                                     </div>
 
-                                    {managedImages.length === 0 ? (
+                                    {managedAssets.length === 0 ? (
                                         <div className="text-center py-20 text-gray-500 bg-white/5 rounded-2xl border border-dashed border-white/10">
                                             <ImageIcon size={48} className="mx-auto opacity-10 mb-4" />
                                             <p className="text-sm">No assets are tagged with your profile yet.</p>
                                         </div>
                                     ) : (
                                         <div className="space-y-3">
-                                            {managedImages.map((img, index) => {
-                                                const isHidden = localMediaConfig[img.id]?.isHidden;
+                                            {managedAssets.map((asset, index) => {
+                                                const isHidden = localMediaConfig[asset.id]?.isHidden;
+                                                const isVideo = 'duration' in asset;
                                                 return (
-                                                    <div key={img.id} className={`flex items-center gap-4 p-4 rounded-2xl border transition-all ${isHidden ? 'bg-white/5 border-white/5 opacity-50 grayscale' : 'bg-white/5 border-white/10 hover:border-primary/30'}`}>
-                                                        <div className="w-14 h-14 rounded-xl overflow-hidden flex-shrink-0 bg-black border border-white/10 shadow-lg">
-                                                            <img src={img.optimizedUrl || img.url} className="w-full h-full object-cover" />
+                                                    <div key={asset.id} className={`flex items-center gap-4 p-4 rounded-2xl border transition-all ${isHidden ? 'bg-white/5 border-white/5 opacity-50 grayscale' : 'bg-white/5 border-white/10 hover:border-primary/30'}`}>
+                                                        <div className="w-14 h-14 rounded-xl overflow-hidden flex-shrink-0 bg-black border border-white/10 shadow-lg relative">
+                                                            {isVideo ? (
+                                                                <>
+                                                                    <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+                                                                        <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-sm">
+                                                                            <div className="w-0 h-0 border-t-[4px] border-t-transparent border-l-[6px] border-l-white border-b-[4px] border-b-transparent ml-0.5"></div>
+                                                                        </div>
+                                                                    </div>
+                                                                    <video src={asset.url} className="w-full h-full object-cover" muted loop playsInline />
+                                                                </>
+                                                            ) : (
+                                                                <img src={asset.optimizedUrl || asset.url} className="w-full h-full object-cover" />
+                                                            )}
                                                         </div>
                                                         <div className="flex-1 min-w-0">
-                                                            <div className="text-sm font-bold text-white truncate">{img.title}</div>
-                                                            <div className="text-[10px] text-gray-500 font-mono mt-0.5">{img.width}x{img.height}</div>
+                                                            <div className="flex items-center gap-2">
+                                                                <div className="text-sm font-bold text-white truncate">{asset.title}</div>
+                                                                {isVideo && <span className="text-[9px] font-black bg-purple-500 text-black px-1.5 py-0.5 rounded uppercase tracking-wider">Video</span>}
+                                                            </div>
+                                                            <div className="text-[10px] text-gray-500 font-mono mt-0.5">
+                                                                {isVideo ? (asset as GalleryVideo).duration : `${asset.width}x${asset.height}`}
+                                                            </div>
                                                         </div>
                                                         <div className="flex items-center gap-2">
                                                             <div className="flex flex-col">
@@ -251,7 +304,7 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({ isOpen, subj
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => moveImage(index, 'down')}
-                                                                    disabled={index === managedImages.length - 1}
+                                                                    disabled={index === managedAssets.length - 1}
                                                                     className="p-1 hover:bg-white/10 rounded-md text-gray-400 hover:text-white disabled:opacity-0 transition-colors"
                                                                     aria-label="Move asset down"
                                                                 >
@@ -260,7 +313,7 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({ isOpen, subj
                                                             </div>
                                                             <button
                                                                 type="button"
-                                                                onClick={() => toggleVisibility(img.id)}
+                                                                onClick={() => toggleVisibility(asset.id)}
                                                                 className={`p-3 rounded-xl transition-all ${isHidden ? 'bg-red-500 text-white shadow-lg shadow-red-500/20' : 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white'}`}
                                                                 aria-label={isHidden ? "Show on public profile" : "Hide from public profile"}
                                                                 title={isHidden ? "Show on public profile" : "Hide from public profile"}
@@ -346,14 +399,28 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({ isOpen, subj
                             {/* Preview Content Grid */}
                             <div className="border-t border-white/10 pt-12">
                                 <h3 className="text-white font-black text-sm uppercase tracking-[0.2em] mb-8 flex items-center gap-3">
-                                    <ImageIcon size={20} className="text-primary" /> Curated Assets ({previewImages.length})
+                                    <ImageIcon size={20} className="text-primary" /> Curated Assets ({previewAssets.length})
                                 </h3>
                                 <div className="columns-2 sm:columns-3 gap-6">
-                                    {previewImages.length > 0 ? previewImages.map(img => (
-                                        <div key={img.id} className="break-inside-avoid mb-6 rounded-2xl overflow-hidden bg-white/5 border border-white/5 shadow-2xl transition-transform duration-500 hover:scale-[1.02] cursor-default">
-                                            <img src={img.optimizedUrl || img.url} className="w-full h-auto" loading="lazy" />
-                                        </div>
-                                    )) : (
+                                    {previewAssets.length > 0 ? previewAssets.map(asset => {
+                                        const isVideo = 'duration' in asset;
+                                        return (
+                                            <div key={asset.id} className="break-inside-avoid mb-6 rounded-2xl overflow-hidden bg-white/5 border border-white/5 shadow-2xl transition-transform duration-500 hover:scale-[1.02] cursor-default relative">
+                                                {isVideo ? (
+                                                    <>
+                                                        <div className="absolute inset-0 flex items-center justify-center bg-black/40 z-10">
+                                                            <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-sm">
+                                                                <div className="w-0 h-0 border-t-[5px] border-t-transparent border-l-[8px] border-l-white border-b-[5px] border-b-transparent ml-0.5"></div>
+                                                            </div>
+                                                        </div>
+                                                        <video src={asset.url} className="w-full h-auto" muted loop playsInline />
+                                                    </>
+                                                ) : (
+                                                    <img src={asset.optimizedUrl || asset.url} className="w-full h-auto" loading="lazy" />
+                                                )}
+                                            </div>
+                                        );
+                                    }) : (
                                         <div className="col-span-full py-12 text-center text-gray-700 italic text-sm">
                                             Gallery is currently hidden or empty.
                                         </div>

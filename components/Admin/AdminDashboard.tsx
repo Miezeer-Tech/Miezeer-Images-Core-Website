@@ -8,10 +8,12 @@ import { AdsTab } from './AdsTab';
 import { SettingsTab } from './SettingsTab';
 import { ManagementTabs } from './ManagementTabs';
 import { CategoriesTab } from './CategoriesTab';
-import { GalleryImage, GalleryVideo, Event, Interview, Collection, Campaign, Subject, ProfileClaim, SiteSettings, Transaction, User, Category } from '../../types';
+import { GalleryImage, GalleryVideo, Event, Interview, Collection, Campaign, Subject, ProfileClaim, SiteSettings, Transaction, User, Category, DownloadLog } from '../../types';
 
 import { DataService } from '../../services/dataService';
 import { ClaimService } from '../../services/claimService';
+import { doc, updateDoc, writeBatch, collection, getDocs, query, where } from 'firebase/firestore';
+import { getDb } from '../../services/firebase';
 
 interface AdminDashboardProps {
   onLogout: () => void;
@@ -46,7 +48,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
   const [claims, setClaims] = useState<ProfileClaim[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [downloadLogs, setDownloadLogs] = useState<DownloadLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   // Subscribe to all data on mount
   React.useEffect(() => {
@@ -63,6 +67,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
       unsubscribers.push(DataService.subscribe('transactions', (data) => setTransactions(data)));
       unsubscribers.push(DataService.subscribe('users', (data) => setUsers(data)));
       unsubscribers.push(DataService.subscribe('claims', (data) => setClaims(data)));
+      unsubscribers.push(DataService.subscribe('downloads_log', (data) => setDownloadLogs(data)));
 
       setLoading(false);
     } catch (err) {
@@ -92,6 +97,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
       setClaims(claims.map(c => c.id === id ? { ...c, status: 'Rejected' } : c));
       // Update global subjects state via prop
       props.setSubjects(props.subjects.map(s => s.id === claim.subjectId ? { ...s, isClaimed: false, ownerId: undefined } : s));
+    }
+  };
+
+  const handleSyncEventCounts = async () => {
+    const db = getDb();
+    if (!db || isSyncing) return;
+
+    if (!confirm("This will recalculate all event image counts. Proceed?")) return;
+
+    setIsSyncing(true);
+    try {
+      const batch = writeBatch(db);
+      let count = 0;
+
+      for (const event of events) {
+        const imageCount = images.filter(img => img.eventId === event.id).length;
+        if (event.imageCount !== imageCount) {
+          const ref = doc(db, 'events', event.id);
+          batch.update(ref, { imageCount });
+          count++;
+        }
+      }
+
+      if (count > 0) {
+        await batch.commit();
+        alert(`Successfully synced ${count} events.`);
+      } else {
+        alert("All events are already in sync.");
+      }
+    } catch (err) {
+      console.error("Sync failed", err);
+      alert("Failed to sync event counts.");
+    } finally {
+      setIsSyncing(false);
     }
   };
 
@@ -159,6 +198,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
           events={events}
           interviews={interviews}
           campaigns={campaigns}
+          downloadLogs={downloadLogs}
+          onSyncCounts={handleSyncEventCounts}
+          isSyncing={isSyncing}
         />
       );
       case 'assets': return (

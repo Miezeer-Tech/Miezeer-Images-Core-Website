@@ -64,6 +64,14 @@
                 "function": "ssr"
             },
             {
+                "source": "/events/**",
+                "function": "ssr"
+            },
+            {
+                "source": "/interviews/**",
+                "function": "ssr"
+            },
+            {
                 "source": "**",
                 "destination": "/index.html"
             }

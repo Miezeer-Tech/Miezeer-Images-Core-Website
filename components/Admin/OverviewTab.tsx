@@ -24,9 +24,21 @@ interface OverviewTabProps {
     events?: any[];
     interviews?: any[];
     campaigns?: any[];
+    downloadLogs?: import('../../types').DownloadLog[];
+    onSyncCounts?: () => void;
+    isSyncing?: boolean;
 }
 
-export const OverviewTab: React.FC<OverviewTabProps> = ({ stats, topDownloads = [], events = [], interviews = [], campaigns = [] }) => {
+export const OverviewTab: React.FC<OverviewTabProps> = ({
+    stats,
+    topDownloads = [],
+    events = [],
+    interviews = [],
+    campaigns = [],
+    downloadLogs = [],
+    onSyncCounts,
+    isSyncing
+}) => {
     const formattedRevenue = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(stats.totalRevenue);
 
     // Filter and Sort Real Analytics
@@ -62,7 +74,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ stats, topDownloads = 
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                
+
                 {/* Popular Events Analytics */}
                 <div className="lg:col-span-2 bg-surface border border-white/5 rounded-2xl p-6 flex flex-col min-h-[450px]">
                     <div className="flex items-center justify-between mb-8">
@@ -70,11 +82,24 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ stats, topDownloads = 
                             <h3 className="text-xl font-bold text-white">Event Entry Analytics</h3>
                             <p className="text-sm text-gray-500">Most visited coverage collections</p>
                         </div>
-                        <div className="p-2 bg-white/5 rounded-lg text-gray-400">
-                            <BarChart3 size={20} />
+                        <div className="flex items-center gap-3">
+                            <div className="p-2 bg-white/5 rounded-lg text-gray-400">
+                                <BarChart3 size={20} />
+                            </div>
+                            <button
+                                onClick={onSyncCounts}
+                                disabled={isSyncing}
+                                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${isSyncing
+                                    ? 'bg-primary/20 text-primary cursor-not-allowed'
+                                    : 'bg-primary text-black hover:bg-primary/80 shadow-lg shadow-primary/20'
+                                    }`}
+                            >
+                                <Activity size={14} className={isSyncing ? 'animate-spin' : ''} />
+                                {isSyncing ? 'Syncing...' : 'Sync All Counts'}
+                            </button>
                         </div>
                     </div>
-                    
+
                     <div className="space-y-6 flex-1">
                         {topEvents.length > 0 ? topEvents.map((event, i) => (
                             <div key={event.id} className="relative">
@@ -89,9 +114,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ stats, topDownloads = 
                                     <span className="text-xs font-bold text-primary">{(event.views || 0).toLocaleString()} Views</span>
                                 </div>
                                 <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
-                                    <div 
-                                        className="h-full bg-primary transition-all duration-1000" 
-                                        style={{ width: `${Math.min(100, ((event.views || 0) / (topEvents[0].views || 1)) * 100)}%` }} 
+                                    <div
+                                        className="h-full bg-primary transition-all duration-1000"
+                                        style={{ width: `${Math.min(100, ((event.views || 0) / (topEvents[0].views || 1)) * 100)}%` }}
                                     />
                                 </div>
                             </div>
@@ -123,12 +148,12 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ stats, topDownloads = 
                         <h3 className="text-xl font-bold text-white">Hot Assets</h3>
                         <Download size={18} className="text-blue-400" />
                     </div>
-                    
+
                     <div className="space-y-4 flex-1">
                         {topDownloads.length > 0 ? topDownloads.map((item, i) => (
                             <div key={i} className="flex items-center gap-4 group">
                                 <div className="w-12 h-12 rounded-lg bg-black/40 overflow-hidden flex-shrink-0 border border-white/10 group-hover:border-primary/50 transition-colors">
-                                     <img src={item.thumbnail} alt="Thumb" className="w-full h-full object-cover" />
+                                    <img src={item.thumbnail} alt="Thumb" className="w-full h-full object-cover" />
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     <h4 className="text-sm font-medium text-white line-clamp-1 group-hover:text-primary transition-colors">{item.title}</h4>
@@ -140,7 +165,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ stats, topDownloads = 
                             <p className="text-center text-gray-600 mt-12 italic">No downloads yet.</p>
                         )}
                     </div>
-                    
+
                     <button className="mt-8 w-full py-3 bg-white/5 hover:bg-white/10 border border-white/5 rounded-xl text-xs font-bold text-white transition-all">
                         Deep Asset Analysis
                     </button>
@@ -151,7 +176,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ stats, topDownloads = 
             <div className="bg-surface border border-white/5 rounded-2xl overflow-hidden">
                 <div className="p-6 border-b border-white/5 flex items-center justify-between bg-white/5">
                     <h3 className="text-lg font-bold text-white flex items-center gap-3">
-                        <Megaphone size={18} className="text-red-400" /> 
+                        <Megaphone size={18} className="text-red-400" />
                         Campaign Watch Analytics
                     </h3>
                     <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Real Impressions</span>
@@ -202,6 +227,96 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ stats, topDownloads = 
                                     <td colSpan={6} className="p-8 text-center text-gray-600 italic">No active campaigns running.</td>
                                 </tr>
                             )}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {/* Recent Download Activity - Last 4 Days */}
+            <div className="bg-surface border border-white/5 rounded-2xl overflow-hidden shadow-2xl">
+                <div className="p-6 border-b border-white/5 flex items-center justify-between bg-white/5">
+                    <div>
+                        <h3 className="text-lg font-bold text-white flex items-center gap-3">
+                            <Activity size={18} className="text-blue-400" />
+                            Recent Activity: Last 4 Days
+                        </h3>
+                        <p className="text-xs text-gray-500 mt-1">Every download tracked in real-time (free & paid)</p>
+                    </div>
+                    <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest px-3 py-1 bg-white/5 rounded-full border border-white/10 text-gray-400">Live Log</span>
+                </div>
+                <div className="overflow-x-auto custom-scrollbar">
+                    <table className="w-full text-left">
+                        <thead className="bg-black/20 text-gray-500 text-[10px] uppercase font-bold tracking-widest">
+                            <tr>
+                                <th className="p-4">Asset</th>
+                                <th className="p-4">Type</th>
+                                <th className="p-4">Download Count</th>
+                                <th className="p-4">Last Downloaded</th>
+                                <th className="p-4 text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5 text-sm">
+                            {(() => {
+                                const fourDaysAgo = Date.now() - (4 * 24 * 60 * 60 * 1000);
+                                const recentLogs = downloadLogs.filter(log => log.timestamp >= fourDaysAgo);
+
+                                // Group by assetId
+                                const grouped = recentLogs.reduce((acc, log) => {
+                                    if (!acc[log.assetId]) {
+                                        acc[log.assetId] = { ...log, count: 0 };
+                                    }
+                                    acc[log.assetId].count += 1;
+                                    // Keep tracks of latest timestamp
+                                    if (log.timestamp > acc[log.assetId].timestamp) {
+                                        acc[log.assetId].timestamp = log.timestamp;
+                                    }
+                                    return acc;
+                                }, {} as Record<string, any>);
+
+                                const sortedGrouped = Object.values(grouped).sort((a, b) => b.timestamp - a.timestamp);
+
+                                if (sortedGrouped.length === 0) {
+                                    return (
+                                        <tr>
+                                            <td colSpan={5} className="p-12 text-center text-gray-600 italic">
+                                                No download activity in the last 4 days.
+                                            </td>
+                                        </tr>
+                                    );
+                                }
+
+                                return sortedGrouped.map((log) => (
+                                    <tr key={log.assetId} className="hover:bg-white/5 transition-all group">
+                                        <td className="p-4">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-12 h-12 rounded-lg bg-black/50 border border-white/10 overflow-hidden group-hover:border-primary/50 transition-colors">
+                                                    <img src={log.thumbnail} className="w-full h-full object-cover" />
+                                                </div>
+                                                <div>
+                                                    <span className="font-bold text-white block truncate max-w-[250px] group-hover:text-primary transition-colors">{log.title}</span>
+                                                    <span className="text-[10px] text-gray-500 font-mono tracking-tighter uppercase">{log.assetId.slice(0, 8)}</span>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td className="p-4">
+                                            <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${log.type === 'Video' ? 'bg-purple-500/10 text-purple-400 border-purple-500/20' : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                                                }`}>{log.type}</span>
+                                        </td>
+                                        <td className="p-4">
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-bold text-white text-lg">{log.count}</span>
+                                                <span className="text-[10px] text-gray-500 uppercase tracking-widest font-bold">Times</span>
+                                            </div>
+                                        </td>
+                                        <td className="p-4 text-gray-400 text-xs">
+                                            {new Date(log.timestamp).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                                        </td>
+                                        <td className="p-4 text-right">
+                                            <ArrowUpRight size={16} className="text-gray-700 group-hover:text-primary transition-all transform group-hover:translate-x-1 group-hover:-translate-y-1 ml-auto" />
+                                        </td>
+                                    </tr>
+                                ));
+                            })()}
                         </tbody>
                     </table>
                 </div>

@@ -176,3 +176,12 @@ export interface ProfileClaim {
   status: 'Pending' | 'Approved' | 'Rejected';
   submittedAt: string;
 }
+
+export interface DownloadLog {
+  id: string;
+  assetId: string;
+  title: string;
+  thumbnail: string;
+  type: 'Image' | 'Video';
+  timestamp: number;
+}

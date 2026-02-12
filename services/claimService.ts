@@ -99,6 +99,13 @@ export const ClaimService = {
             // Hand over ownership to the claimant user account
             if (claimData.claimantId) {
                 updatePayload.ownerId = claimData.claimantId;
+
+                // Update claimant role to 'Subject' in users collection
+                const userRef = doc(db, 'users', claimData.claimantId);
+                const userSnap = await getDoc(userRef);
+                if (userSnap.exists()) {
+                    await updateDoc(userRef, { role: 'Subject' });
+                }
             }
 
             await updateDoc(subjectRef, updatePayload);

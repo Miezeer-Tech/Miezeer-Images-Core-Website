@@ -36,17 +36,34 @@ export const AnalyticsService = {
     },
 
     /**
-     * Increment downloads for an asset
+     * Increment downloads for an asset and log the event
      */
     trackDownload: async (type: 'images' | 'videos', id: string) => {
         const db = getDb();
         if (!db) return;
 
         try {
+            // 1. Increment total count on the asset
             const ref = doc(db, type, id);
             await updateDoc(ref, { downloads: increment(1) });
+
+            // 2. Log the detailed event for admin overview
+            // We fetch the asset details first to have a rich log
+            const { getDoc } = await import('firebase/firestore');
+            const snap = await getDoc(ref);
+            if (snap.exists()) {
+                const data = snap.data();
+                const logRef = doc(db, 'downloads_log', `${id}_${Date.now()}`);
+                await setDoc(logRef, {
+                    assetId: id,
+                    title: data.title || 'Untitled',
+                    thumbnail: type === 'images' ? data.optimizedUrl || data.url : data.thumbnail || '',
+                    type: type === 'images' ? 'Image' : 'Video',
+                    timestamp: Date.now()
+                });
+            }
         } catch (e) {
-            console.warn(`Could not track download for ${id}`);
+            console.warn(`Could not track download for ${id}`, e);
         }
     }
 };

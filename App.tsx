@@ -69,9 +69,37 @@ const generateSlug = (name: string): string => {
 // --- Route Wrappers for ID Lookup ---
 const EventDetailsWrapper = ({ events, images, onImageClick, subjects, navigate, isDataLoaded, onNavigate }: any) => {
   const { slug } = useParams();
-  const event = events.find((e: Event) => e.slug === slug || e.id === slug);
+  const [localEvent, setLocalEvent] = useState<Event | null>(null);
+  const [isFetching, setIsFetching] = useState(false);
 
-  if (!event && !isDataLoaded) return <LoadingFallback />;
+  const event = events.find((e: Event) => e.slug === slug || e.id === slug) || localEvent;
+
+  useEffect(() => {
+    if (!event && slug && !isFetching) {
+      const fetchFallback = async () => {
+        setIsFetching(true);
+        try {
+          const { DataService } = await import('./services/dataService');
+          const results = await DataService.getByField<Event>('events', 'slug', slug);
+          if (results.length > 0) {
+            setLocalEvent(results[0]);
+          } else {
+            // Try by ID fallback
+            const byId = await DataService.getAll<Event>('events');
+            const found = byId.find(e => e.id === slug);
+            if (found) setLocalEvent(found);
+          }
+        } catch (e) {
+          console.error("Fallback fetch failed", e);
+        } finally {
+          setIsFetching(false);
+        }
+      };
+      fetchFallback();
+    }
+  }, [slug, event, isFetching]);
+
+  if (!event && (!isDataLoaded || isFetching)) return <LoadingFallback />;
   if (!event) return <NotFound onNavigate={onNavigate} />;
 
   const eventImages = (images || []).filter((i: GalleryImage) => i.eventId === event.id);
@@ -80,9 +108,32 @@ const EventDetailsWrapper = ({ events, images, onImageClick, subjects, navigate,
 
 const InterviewDetailsWrapper = ({ interviews, videos, onVideoClick, navigate, isDataLoaded, onNavigate }: any) => {
   const { slug } = useParams();
-  const interview = interviews.find((i: Interview) => i.slug === slug || i.id === slug);
+  const [localInterview, setLocalInterview] = useState<Interview | null>(null);
+  const [isFetching, setIsFetching] = useState(false);
 
-  if (!interview && !isDataLoaded) return <LoadingFallback />;
+  const interview = interviews.find((i: Interview) => i.slug === slug || i.id === slug) || localInterview;
+
+  useEffect(() => {
+    if (!interview && slug && !isFetching) {
+      const fetchFallback = async () => {
+        setIsFetching(true);
+        try {
+          const { DataService } = await import('./services/dataService');
+          const results = await DataService.getByField<Interview>('interviews', 'slug', slug);
+          if (results.length > 0) {
+            setLocalInterview(results[0]);
+          }
+        } catch (e) {
+          console.error("Fallback fetch failed", e);
+        } finally {
+          setIsFetching(false);
+        }
+      };
+      fetchFallback();
+    }
+  }, [slug, interview, isFetching]);
+
+  if (!interview && (!isDataLoaded || isFetching)) return <LoadingFallback />;
   if (!interview) return <NotFound onNavigate={onNavigate} />;
 
   const interviewVideos = (videos || []).filter((v: GalleryVideo) => v.eventId === interview.id);
@@ -101,10 +152,38 @@ const CollectionDetailsWrapper = ({ collections, images, onImageClick, subjects,
 
 const SubjectProfileWrapper = ({ subjects, images, videos, onImageClick, onVideoClick, onClaim, onEdit, user, navigate, isDataLoaded }: any) => {
   const { slug } = useParams();
-  const subject = subjects.find((s: Subject) => s.slug === slug || s.id === slug);
+  const [localSubject, setLocalSubject] = useState<Subject | null>(null);
+  const [isFetching, setIsFetching] = useState(false);
 
-  if (!isDataLoaded && !subject) return <LoadingFallback />;
-  if (isDataLoaded && !subject) return <div className="text-center py-20 text-gray-500">Profile not found.</div>;
+  const subject = subjects.find((s: Subject) => s.slug === slug || s.id === slug) || localSubject;
+
+  useEffect(() => {
+    if (!subject && slug && !isFetching) {
+      const fetchFallback = async () => {
+        setIsFetching(true);
+        try {
+          const { DataService } = await import('./services/dataService');
+          const results = await DataService.getByField<Subject>('subjects', 'slug', slug);
+          if (results.length > 0) {
+            setLocalSubject(results[0]);
+          } else {
+            // Also check by ID just in case
+            const byId = await DataService.getAll<Subject>('subjects');
+            const found = byId.find(s => s.id === slug);
+            if (found) setLocalSubject(found);
+          }
+        } catch (e) {
+          console.error("Fallback fetch failed", e);
+        } finally {
+          setIsFetching(false);
+        }
+      };
+      fetchFallback();
+    }
+  }, [slug, subject, isFetching]);
+
+  if (!subject && (!isDataLoaded || isFetching)) return <LoadingFallback />;
+  if (!subject) return <div className="text-center py-20 text-gray-500">Profile not found.</div>;
 
   // Pass a wrapper to onClaim/onEdit that knows the current subject
   const handleClaim = () => onClaim(subject);
@@ -258,6 +337,16 @@ export const App: React.FC = () => {
                   name: firebaseUser.displayName || firebaseUser.email!.split('@')[0],
                   status: 'Active'
                 };
+                // Persist new user to Firestore
+                const { setDoc } = await import('firebase/firestore');
+                await setDoc(userDocRef, {
+                  email: newUser.email,
+                  role: newUser.role,
+                  credits: newUser.credits,
+                  name: newUser.name,
+                  status: newUser.status,
+                  createdAt: Date.now()
+                });
                 setUser(newUser);
               }
             } catch (error) {

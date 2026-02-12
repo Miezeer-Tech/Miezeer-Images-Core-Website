@@ -205,7 +205,13 @@ app.get('/profile/:slug', async (req, res) => {
         <meta property="og:description" content="${description.replace(/"/g, '&quot;')}">
         <meta property="og:image" content="${image}">
         <meta property="og:url" content="https://miezeerimages.com/profile/${slug}">
+        <meta property="og:type" content="profile">
+        <meta property="og:site_name" content="Miezeer Images">
         <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:title" content="${title.replace(/"/g, '&quot;')}">
+        <meta name="twitter:description" content="${description.replace(/"/g, '&quot;')}">
+        <meta name="twitter:image" content="${image}">
+        <meta name="theme-color" content="#b187ff">
         <script>window.INITIAL_SUBJECT = ${JSON.stringify(subject)};</script>
         <script>window.INITIAL_SETTINGS = ${JSON.stringify(settingsCache.data)};</script>
       `;
@@ -279,7 +285,13 @@ app.get('/events/:slug', async (req, res) => {
         <meta property="og:description" content="${description.replace(/"/g, '&quot;')}">
         <meta property="og:image" content="${image}">
         <meta property="og:url" content="https://miezeerimages.com/events/${slug}">
+        <meta property="og:type" content="article">
+        <meta property="og:site_name" content="Miezeer Images">
         <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:title" content="${title.replace(/"/g, '&quot;')}">
+        <meta name="twitter:description" content="${description.replace(/"/g, '&quot;')}">
+        <meta name="twitter:image" content="${image}">
+        <meta name="theme-color" content="#b187ff">
         <script>window.INITIAL_EVENT = ${JSON.stringify(event)};</script>
         <script>window.INITIAL_SETTINGS = ${JSON.stringify(settingsCache.data)};</script>
       `;
@@ -353,7 +365,13 @@ app.get('/interviews/:slug', async (req, res) => {
         <meta property="og:description" content="${description.replace(/"/g, '&quot;')}">
         <meta property="og:image" content="${image}">
         <meta property="og:url" content="https://miezeerimages.com/interviews/${slug}">
+        <meta property="og:type" content="video.other">
+        <meta property="og:site_name" content="Miezeer Images">
         <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:title" content="${title.replace(/"/g, '&quot;')}">
+        <meta name="twitter:description" content="${description.replace(/"/g, '&quot;')}">
+        <meta name="twitter:image" content="${image}">
+        <meta name="theme-color" content="#b187ff">
         <script>window.INITIAL_INTERVIEW = ${JSON.stringify(interview)};</script>
         <script>window.INITIAL_SETTINGS = ${JSON.stringify(settingsCache.data)};</script>
       `;

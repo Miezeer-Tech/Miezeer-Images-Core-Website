@@ -379,6 +379,43 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
         }
     };
 
+    const handleCreateAndTagSubject = async () => {
+        if (!subjectSearch.trim() || !editingAsset) return;
+
+        try {
+            const subjectName = subjectSearch.trim();
+            const newSubject = {
+                name: subjectName,
+                role: 'Subject',
+                status: 'Active',
+                isClaimed: false,
+                slug: subjectName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''),
+                bio: '',
+                avatar: '',
+                socials: { instagram: '', twitter: '', linkedin: '' }
+            };
+
+            const created = await DataService.create('subjects', newSubject);
+            if (created) {
+                const typedCreated = created as Subject;
+                setters.setSubjects(prev => [typedCreated, ...prev]);
+
+                // Automatically tag the new subject to the current asset
+                const currentTags = editingAsset.taggedSubjects || [];
+                setEditingAsset({
+                    ...editingAsset,
+                    taggedSubjects: [...currentTags, typedCreated.id]
+                });
+
+                setSubjectSearch('');
+                alert(`Created and tagged new subject: ${subjectName}`);
+            }
+        } catch (error) {
+            console.error("Failed to create subject", error);
+            alert("Failed to create subject.");
+        }
+    };
+
     const filterData = (items: any[]) => {
         if (!search) return items;
         const lowerSearch = search.toLowerCase();
@@ -483,15 +520,26 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                         <span className="text-[10px] text-gray-400">{editingAsset.taggedSubjects?.length || 0} Selected</span>
                                     </label>
 
-                                    <div className="mb-2 relative">
-                                        <Search className="absolute left-3 top-2.5 text-gray-500" size={14} />
-                                        <input
-                                            type="text"
-                                            placeholder="Search profiles..."
-                                            value={subjectSearch}
-                                            onChange={(e) => setSubjectSearch(e.target.value)}
-                                            className="w-full bg-black/20 border border-white/10 rounded-lg pl-9 pr-3 py-2 text-xs text-white focus:border-primary outline-none"
-                                        />
+                                    <div className="mb-2 relative flex gap-2">
+                                        <div className="relative flex-1">
+                                            <Search className="absolute left-3 top-2.5 text-gray-500" size={14} />
+                                            <input
+                                                type="text"
+                                                placeholder="Search profiles..."
+                                                value={subjectSearch}
+                                                onChange={(e) => setSubjectSearch(e.target.value)}
+                                                className="w-full bg-black/20 border border-white/10 rounded-lg pl-9 pr-3 py-2 text-xs text-white focus:border-primary outline-none"
+                                            />
+                                        </div>
+                                        {subjectSearch.trim() && !data.subjects.some(s => s.name.toLowerCase() === subjectSearch.toLowerCase().trim()) && (
+                                            <button
+                                                type="button"
+                                                onClick={handleCreateAndTagSubject}
+                                                className="bg-primary/20 hover:bg-primary/40 text-primary text-[10px] font-bold px-3 py-2 rounded-lg border border-primary/20 transition-colors flex items-center gap-1 whitespace-nowrap"
+                                            >
+                                                <Plus size={12} /> Add New
+                                            </button>
+                                        )}
                                     </div>
 
                                     <div className="border border-white/10 rounded-lg p-2 max-h-40 overflow-y-auto bg-black/20 custom-scrollbar space-y-1">
