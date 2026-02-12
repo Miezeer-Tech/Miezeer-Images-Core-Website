@@ -127,38 +127,35 @@ export const Lightbox: React.FC<LightboxProps> = ({
         const filename = `miezeer-${safeTitle}-${activeItem.id.slice(0, 8)}.${ext}`;
 
         try {
-            // Using relative path since we are deploying the full container (Frontend + Backend)
-            // Add timestamp to prevent browser caching
+            // DIRECT DOWNLOAD STRATEGY:
+            // We use the streaming proxy to avoid CORS and ensure valid headers.
+            // Instead of fetching via JS (which buffers in memory and crashes on large files),
+            // we treat this as a direct navigation. The proxy sends 'Content-Disposition: attachment',
+            // so the browser stays on the page and handles the download natively in the background.
+            // This also BYPASSES popup blockers because it's a direct user-initiated action (click) 
+            // within the same window context.
+
             const proxyUrl = `/api/proxy-download?url=${encodeURIComponent(activeItem.url)}&filename=${encodeURIComponent(filename)}&_t=${Date.now()}`;
-            const response = await fetch(proxyUrl);
 
-            if (!response.ok) throw new Error(`Proxy fail: ${response.status} ${response.statusText}`);
-
-            // Validate content type to avoid downloading HTML (e.g. 404 page or SPA fallback) as image
-            const contentType = response.headers.get('content-type');
-            if (contentType && (contentType.includes('text/html') || contentType.includes('application/json'))) {
-                throw new Error("Invalid content type");
-            }
-
-            const blob = await response.blob();
-            const blobUrl = window.URL.createObjectURL(blob);
             const link = document.createElement('a');
-            link.href = blobUrl;
-            link.download = filename;
+            link.href = proxyUrl;
+            link.setAttribute('download', filename); // Helper hint
+            // link.target = '_self'; // Default, checks content-disposition
+
             document.body.appendChild(link);
             link.click();
 
+            // Cleanup after a delay to ensure click registered
             setTimeout(() => {
                 document.body.removeChild(link);
-                window.URL.revokeObjectURL(blobUrl);
-            }, 200);
+                setIsDownloading(false);
+            }, 2000);
 
         } catch (error: any) {
-            console.error('Download proxy error:', error);
-            // Silent fallback to new tab
-            window.open(activeItem.url, '_blank');
-        } finally {
+            console.error('Download trigger error:', error);
             setIsDownloading(false);
+            // Fallback: If creating a link fails (rare), try opening in new tab
+            window.open(activeItem.url, '_blank');
         }
     };
 

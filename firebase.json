@@ -49,10 +49,6 @@
         ],
         "rewrites": [
             {
-                "source": "/api/proxy-download",
-                "function": "proxyDownload"
-            },
-            {
                 "source": "/api/**",
                 "run": {
                     "serviceId": "miezeer-images",
