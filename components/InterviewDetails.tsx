@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Share2, Filter, Play, Clock, Download, Calendar, Film } from 'lucide-react';
 import { Interview, GalleryVideo } from '../types';
+import { VideoThumbnail, isVideoUrl } from './VideoThumbnail';
 
 interface InterviewDetailsProps {
     interview: Interview;
@@ -9,49 +10,7 @@ interface InterviewDetailsProps {
     onVideoClick: (video: GalleryVideo) => void;
 }
 
-/** Check if a URL points to a video file rather than an image */
-const isVideoUrl = (url: string): boolean => {
-    if (!url) return false;
-    const lower = url.split('?')[0].toLowerCase();
-    return ['.mov', '.mp4', '.webm', '.avi', '.mkv', '.m4v'].some(ext => lower.endsWith(ext));
-};
 
-/** Video thumbnail component with smart fallbacks */
-const VideoThumbnail: React.FC<{ video: GalleryVideo }> = ({ video }) => {
-    const [imgError, setImgError] = useState(false);
-    const thumbnailIsVideo = isVideoUrl(video.thumbnail);
-
-    // If the thumbnail is actually a video URL or the image failed to load, use <video> to grab a frame
-    if (thumbnailIsVideo || imgError) {
-        return (
-            <>
-                <video
-                    src={video.url || video.thumbnail}
-                    muted
-                    preload="metadata"
-                    playsInline
-                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 opacity-90 group-hover:opacity-100"
-                    onLoadedData={(e) => {
-                        // Seek to 1 second to get a meaningful frame
-                        const vid = e.currentTarget;
-                        if (vid.duration > 1) vid.currentTime = 1;
-                    }}
-                />
-                {/* Gradient overlay to ensure text readability when video poster is dark */}
-                <div className="absolute inset-0 bg-black/10" />
-            </>
-        );
-    }
-
-    return (
-        <img
-            src={video.thumbnail}
-            alt={video.title}
-            className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 opacity-90 group-hover:opacity-100"
-            onError={() => setImgError(true)}
-        />
-    );
-};
 
 export const InterviewDetails: React.FC<InterviewDetailsProps> = ({ interview, videos, onBack, onVideoClick }) => {
     const [heroError, setHeroError] = useState(false);

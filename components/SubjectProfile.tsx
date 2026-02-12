@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { Subject, GalleryImage, GalleryVideo, User } from '../types';
 import { MasonryGrid } from './MasonryGrid';
+import { VideoThumbnail } from './VideoThumbnail';
 // Added missing Check icon to imports
 import { Instagram, ArrowLeft, Shield, CheckCircle, Tag, Edit, EyeOff, Info, Check, Play, Clock, FileVideo } from 'lucide-react';
 import { getOptimizedUrl } from '../services/imageOptimizer';
@@ -218,8 +219,8 @@ export const SubjectProfile: React.FC<SubjectProfileProps> = ({ subject, images,
                         <button
                             onClick={() => setIsClipsOnly(!isClipsOnly)}
                             className={`flex-1 md:w-40 backdrop-blur-2xl border rounded-[2rem] p-6 flex flex-col items-center justify-center text-center shadow-2xl transition-all duration-500 scale-100 active:scale-95 ${isClipsOnly
-                                    ? 'bg-purple-500/20 border-purple-500/50 text-purple-400'
-                                    : 'bg-black/40 border-white/10 text-white hover:border-[#a855f7]/30'
+                                ? 'bg-purple-500/20 border-purple-500/50 text-purple-400'
+                                : 'bg-black/40 border-white/10 text-white hover:border-[#a855f7]/30'
                                 }`}
                         >
                             <span className="text-4xl font-black leading-none">{allVideos.length}</span>
@@ -293,10 +294,10 @@ export const SubjectProfile: React.FC<SubjectProfileProps> = ({ subject, images,
                                         onClick={() => onVideoClick(video)}
                                         className="group relative aspect-video rounded-3xl overflow-hidden cursor-pointer bg-surface border border-white/5 hover:border-purple-500/50 transition-all duration-500 shadow-2xl"
                                     >
-                                        <img
-                                            src={video.thumbnail || video.url}
-                                            alt={video.title}
-                                            className="w-full h-full object-cover opacity-60 group-hover:opacity-100 transition-all duration-700 scale-100 group-hover:scale-105"
+                                        <VideoThumbnail
+                                            video={video}
+                                            imgClassName="w-full h-full object-cover opacity-60 group-hover:opacity-100 transition-all duration-700 scale-100 group-hover:scale-105"
+                                            videoClassName="w-full h-full object-cover opacity-60 group-hover:opacity-100 transition-all duration-700 scale-100 group-hover:scale-105"
                                         />
                                         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-100 group-hover:opacity-80 transition-opacity" />
 
