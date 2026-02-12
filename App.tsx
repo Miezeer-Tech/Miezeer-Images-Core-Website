@@ -71,20 +71,22 @@ const EventDetailsWrapper = ({ events, images, onImageClick, subjects, navigate,
   const { slug } = useParams();
   const event = events.find((e: Event) => e.slug === slug || e.id === slug);
 
-  if (!isDataLoaded && !event) return <LoadingFallback />;
-  if (isDataLoaded && !event) return <NotFound onNavigate={onNavigate} />;
+  if (!event && !isDataLoaded) return <LoadingFallback />;
+  if (!event) return <NotFound onNavigate={onNavigate} />;
 
-  return event ? <EventDetails event={event} images={images.filter((i: GalleryImage) => i.eventId === event.id)} onBack={() => navigate(-1)} onImageClick={onImageClick} subjects={subjects} /> : null;
+  const eventImages = (images || []).filter((i: GalleryImage) => i.eventId === event.id);
+  return <EventDetails event={event} images={eventImages} onBack={() => navigate(-1)} onImageClick={onImageClick} subjects={subjects} />;
 };
 
 const InterviewDetailsWrapper = ({ interviews, videos, onVideoClick, navigate, isDataLoaded, onNavigate }: any) => {
   const { slug } = useParams();
   const interview = interviews.find((i: Interview) => i.slug === slug || i.id === slug);
 
-  if (!isDataLoaded && !interview) return <LoadingFallback />;
-  if (isDataLoaded && !interview) return <NotFound onNavigate={onNavigate} />;
+  if (!interview && !isDataLoaded) return <LoadingFallback />;
+  if (!interview) return <NotFound onNavigate={onNavigate} />;
 
-  return interview ? <InterviewDetails interview={interview} videos={videos.filter((v: GalleryVideo) => v.eventId === interview.id)} onBack={() => navigate(-1)} onVideoClick={onVideoClick} /> : null;
+  const interviewVideos = (videos || []).filter((v: GalleryVideo) => v.eventId === interview.id);
+  return <InterviewDetails interview={interview} videos={interviewVideos} onBack={() => navigate(-1)} onVideoClick={onVideoClick} />;
 };
 
 const CollectionDetailsWrapper = ({ collections, images, onImageClick, subjects, navigate, isDataLoaded }: any) => {

@@ -1,33 +1,39 @@
-
 import React, { useState, useEffect, useRef } from 'react';
-import { GalleryImage, Subject } from '../types';
-import { Maximize2, Heart, ImageOff, Loader2, User } from 'lucide-react';
+import { GalleryImage, GalleryVideo, Subject } from '../types';
+import { Maximize2, Heart, ImageOff, Loader2, User, Play, Clock } from 'lucide-react';
 import { getOptimizedUrl } from '../services/imageOptimizer';
 
 interface ImageCardProps {
-  image: GalleryImage;
+  item: GalleryImage | GalleryVideo;
   isSaved?: boolean;
   onClick: (image: GalleryImage) => void;
+  onVideoClick?: (video: GalleryVideo) => void;
   onSave?: (e: React.MouseEvent, image: GalleryImage) => void;
   onSubjectClick?: (subject: Subject) => void;
   subjects?: Subject[];
   contextName?: string;
+  isClipsOnly?: boolean;
 }
 
 export const ImageCard: React.FC<ImageCardProps> = ({
-  image,
+  item,
   isSaved = false,
   onClick,
+  onVideoClick,
   onSave,
   onSubjectClick,
   subjects = [],
-  contextName
+  contextName,
+  isClipsOnly = false
 }) => {
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
-  const taggedPeople = (image.taggedSubjects || [])
+  const isVideo = 'duration' in item;
+
+  const taggedPeople = (item.taggedSubjects || [])
     .map(id => subjects.find(s => s.id === id))
     .filter((s): s is Subject => !!s);
 
@@ -37,17 +43,30 @@ export const ImageCard: React.FC<ImageCardProps> = ({
     }
   }, []);
 
-  const displayPrice = image.eventId ? 1 : (image.price ?? 5);
-  // Optimize for card size (e.g. 800px width for standard grid)
-  const displaySrc = image.optimizedUrl || getOptimizedUrl(image.url, 800);
+  // 10s Loop Logic for Videos
+  const handleTimeUpdate = () => {
+    if (videoRef.current && videoRef.current.currentTime >= 10) {
+      videoRef.current.currentTime = 0;
+    }
+  };
+
+  const displayPrice = item.eventId ? 1 : (item.price ?? 5);
+
+  // Image handling
+  const imageItem = item as GalleryImage;
+  const displaySrc = imageItem.optimizedUrl || getOptimizedUrl(imageItem.url, 800);
+
+  // Dimming logic: Dim if showing clips only and this is an image
+  const isDimmed = isClipsOnly && !isVideo;
 
   return (
     <div
-      className="relative group rounded-2xl overflow-hidden bg-surface border border-white/5 transition-all duration-500 hover:shadow-2xl hover:shadow-primary/5 cursor-zoom-in mb-6 break-inside-avoid"
-      onClick={() => onClick(image)}
+      className={`relative group rounded-2xl overflow-hidden bg-surface border border-white/5 transition-all duration-700 cursor-zoom-in mb-6 break-inside-avoid ${isDimmed ? 'opacity-20 grayscale brightness-50 scale-95 blur-[2px]' : 'hover:shadow-2xl hover:shadow-primary/5'
+        }`}
+      onClick={() => isVideo ? (onVideoClick && onVideoClick(item as GalleryVideo)) : onClick(item as GalleryImage)}
     >
       <div className="relative w-full bg-white/5 overflow-hidden">
-        {!isLoaded && !hasError && (
+        {!isLoaded && !hasError && !isVideo && (
           <div className="absolute inset-0 flex items-center justify-center bg-white/5 z-10 min-h-[200px]">
             <Loader2 className="text-white/20 animate-spin" size={24} />
           </div>
@@ -60,20 +79,46 @@ export const ImageCard: React.FC<ImageCardProps> = ({
           </div>
         )}
 
-        {/* Full Image Display - No Object Cover cropping */}
-        <img
-          ref={imgRef}
-          src={displaySrc}
-          alt={image.title}
-          className={`w-full h-auto block transition-all duration-700 ease-out group-hover:scale-[1.02] ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
-          loading="lazy"
-          decoding="async"
-          onLoad={() => setIsLoaded(true)}
-          onError={() => setHasError(true)}
-        />
+        {isVideo ? (
+          <div className="relative aspect-video bg-black">
+            <video
+              ref={videoRef}
+              src={item.url}
+              className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity duration-700"
+              muted
+              autoPlay
+              loop
+              playsInline
+              onTimeUpdate={handleTimeUpdate}
+            />
+            {/* Play Indicator for Video */}
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className="w-12 h-12 rounded-full bg-primary/20 backdrop-blur-md border border-primary/30 flex items-center justify-center text-primary group-hover:scale-110 transition-transform duration-500">
+                <Play size={20} fill="currentColor" className="translate-x-0.5" />
+              </div>
+            </div>
+            {/* Duration Badge */}
+            <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md border border-white/10 px-2.5 py-1 rounded-full flex items-center gap-1.5 text-[10px] font-bold text-white/80">
+              <Clock size={12} />
+              <span>{(item as GalleryVideo).duration}</span>
+              <span className="w-1 h-1 rounded-full bg-primary animate-pulse ml-1" />
+            </div>
+          </div>
+        ) : (
+          <img
+            ref={imgRef}
+            src={displaySrc}
+            alt={item.title}
+            className={`w-full h-auto block transition-all duration-700 ease-out group-hover:scale-[1.02] ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
+            loading="lazy"
+            decoding="async"
+            onLoad={() => setIsLoaded(true)}
+            onError={() => setHasError(true)}
+          />
+        )}
 
-        {/* Professional Soft Watermark Overlay */}
-        {isLoaded && !image.isGenerated && (
+        {/* Professional Soft Watermark Overlay - Only for Images */}
+        {isLoaded && !isVideo && !item.isGenerated && (
           <div className="absolute inset-0 z-10 pointer-events-none overflow-hidden select-none opacity-20 group-hover:opacity-10 transition-opacity duration-700">
             <div className="absolute inset-0 watermark-pattern mix-blend-overlay"></div>
           </div>
@@ -81,18 +126,20 @@ export const ImageCard: React.FC<ImageCardProps> = ({
       </div>
 
       {/* Content Overlay - Slides up on hover */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-all duration-400 flex flex-col justify-between p-5 z-20">
+      <div className={`absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-all duration-400 flex flex-col justify-between p-5 z-20 ${isDimmed ? 'hidden' : ''}`}>
         <div className="flex justify-end gap-2 translate-y-[-10px] group-hover:translate-y-0 transition-transform duration-500">
-          <button
-            onClick={(e) => { e.stopPropagation(); onSave && onSave(e, image); }}
-            className={`p-2.5 rounded-full backdrop-blur-xl border transition-all duration-300 ${isSaved
-              ? 'bg-red-500 text-white border-red-500 shadow-lg shadow-red-500/20'
-              : 'bg-black/40 text-white border-white/10 hover:bg-white hover:text-black'
-              }`}
-            aria-label={isSaved ? "Remove from saved" : "Save to favorites"}
-          >
-            <Heart size={16} fill={isSaved ? "currentColor" : "none"} />
-          </button>
+          {!isVideo && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onSave && onSave(e, item as GalleryImage); }}
+              className={`p-2.5 rounded-full backdrop-blur-xl border transition-all duration-300 ${isSaved
+                ? 'bg-red-500 text-white border-red-500 shadow-lg shadow-red-500/20'
+                : 'bg-black/40 text-white border-white/10 hover:bg-white hover:text-black'
+                }`}
+              aria-label={isSaved ? "Remove from saved" : "Save to favorites"}
+            >
+              <Heart size={16} fill={isSaved ? "currentColor" : "none"} />
+            </button>
+          )}
           <div className="bg-black/40 backdrop-blur-xl border border-white/10 p-2.5 rounded-full text-white">
             <Maximize2 size={16} />
           </div>
@@ -116,11 +163,11 @@ export const ImageCard: React.FC<ImageCardProps> = ({
             </div>
           )}
 
-          <h3 className="text-white font-bold text-base leading-tight mb-2 line-clamp-2 drop-shadow-md">{image.title}</h3>
+          <h3 className="text-white font-bold text-base leading-tight mb-2 line-clamp-2 drop-shadow-md">{item.title}</h3>
 
           <div className="flex justify-between items-center pt-2.5 border-t border-white/10">
             <p className="text-gray-300 text-[10px] font-bold uppercase tracking-wider">
-              {contextName || image.category || 'Editorial'}
+              {contextName || item.category || 'Editorial'}
             </p>
             <span className="text-[10px] font-black text-primary bg-primary/10 px-2 py-0.5 rounded border border-primary/20 backdrop-blur-md">
               {displayPrice} CR

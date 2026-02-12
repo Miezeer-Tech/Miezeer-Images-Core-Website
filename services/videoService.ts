@@ -34,7 +34,10 @@ export const VideoService = {
             let results: GalleryVideo[] = [];
 
             snapshot.forEach((doc) => {
-                results.push({ id: doc.id, ...doc.data() } as GalleryVideo);
+                const data = doc.data() as GalleryVideo;
+                // Exclude interviews from general "All" view
+                if ((!category || category === 'All') && data.category === 'Interview') return;
+                results.push({ id: doc.id, ...data } as GalleryVideo);
             });
 
             // Client-side text search (Firestore limitation workaround)

@@ -170,6 +170,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
           subjects={props.subjects}
           collections={collections}
           events={events}
+          interviews={interviews}
           categories={props.categories}
         />
       );

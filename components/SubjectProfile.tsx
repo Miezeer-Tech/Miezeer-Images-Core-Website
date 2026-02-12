@@ -2,7 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { Subject, GalleryImage, GalleryVideo, User } from '../types';
 import { MasonryGrid } from './MasonryGrid';
 // Added missing Check icon to imports
-import { Instagram, ArrowLeft, Shield, CheckCircle, Tag, Edit, EyeOff, Info, Check } from 'lucide-react';
+import { Instagram, ArrowLeft, Shield, CheckCircle, Tag, Edit, EyeOff, Info, Check, Play, Clock, FileVideo } from 'lucide-react';
 import { getOptimizedUrl } from '../services/imageOptimizer';
 
 interface SubjectProfileProps {
@@ -27,42 +27,59 @@ export const SubjectProfile: React.FC<SubjectProfileProps> = ({ subject, images,
 
     const isOwner = user && subject.isClaimed && (user.id === subject.ownerId || user.role === 'Admin');
 
-    // Local state for fetched subject images
+    // Local state for fetched subject images/videos
     const [fetchedImages, setFetchedImages] = useState<GalleryImage[]>([]);
+    const [fetchedVideos, setFetchedVideos] = useState<GalleryVideo[]>([]);
+    const [isClipsOnly, setIsClipsOnly] = useState(false);
 
     // Combine props images with fetched images
     const allImages = useMemo(() => {
         const map = new Map();
         images.forEach(img => map.set(img.id, img));
         fetchedImages.forEach(img => map.set(img.id, img));
-        return Array.from(map.values());
+        return Array.from(map.values()) as GalleryImage[];
     }, [images, fetchedImages]);
 
-    // Fetch missing subject images
-    useEffect(() => {
-        // Reset state when subject changes to prevent bleeding images from previous profile
-        setFetchedImages([]);
+    const allVideos = useMemo(() => {
+        const map = new Map();
+        videos.forEach(vid => map.set(vid.id, vid));
+        fetchedVideos.forEach(vid => map.set(vid.id, vid));
+        return Array.from(map.values()) as GalleryVideo[];
+    }, [videos, fetchedVideos]);
 
-        const loadSubjectImages = async () => {
-            // Always fetch subject images to ensure completeness (fixes missing tagged images bug)
+    // Mixed Media list for unified grid
+    const mixedMedia = useMemo(() => {
+        return [...allImages, ...allVideos].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    }, [allImages, allVideos]);
+
+    // Fetch missing subject media
+    useEffect(() => {
+        // Reset state when subject changes
+        setFetchedImages([]);
+        setFetchedVideos([]);
+
+        const loadSubjectMedia = async () => {
             if (subject.id) {
                 try {
                     const { DataService } = await import('../services/dataService');
-                    // Try explicit subjectId match
-                    const directMatches = await DataService.getByField<GalleryImage>('images', 'subjectId', subject.id);
-                    // Try taggedSubjects array match
-                    const taggedMatches = await DataService.getByField<GalleryImage>('images', 'taggedSubjects', subject.id, 'array-contains');
 
-                    if (directMatches.length > 0 || taggedMatches.length > 0) {
-                        setFetchedImages([...directMatches, ...taggedMatches]);
-                    }
+                    // Fetch Images
+                    const directImg = await DataService.getByField<GalleryImage>('images', 'subjectId', subject.id);
+                    const taggedImg = await DataService.getByField<GalleryImage>('images', 'taggedSubjects', subject.id, 'array-contains');
+                    setFetchedImages([...directImg, ...taggedImg]);
+
+                    // Fetch Videos
+                    const directVid = await DataService.getByField<GalleryVideo>('videos', 'subjectId', subject.id);
+                    const taggedVid = await DataService.getByField<GalleryVideo>('videos', 'taggedSubjects', subject.id, 'array-contains');
+                    setFetchedVideos([...directVid, ...taggedVid]);
+
                 } catch (e) {
-                    console.error("Failed to load subject images", e);
+                    console.error("Failed to load subject media", e);
                 }
             }
         };
-        loadSubjectImages();
-    }, [subject.id, images.length]);
+        loadSubjectMedia();
+    }, [subject.id]);
 
     // Logic: Sort and Filter images based on subject.mediaConfig
     const displayImages = useMemo(() => {
@@ -198,10 +215,18 @@ export const SubjectProfile: React.FC<SubjectProfileProps> = ({ subject, images,
                             <span className="text-4xl font-black text-white leading-none">{displayImages.length}</span>
                             <span className="text-[10px] text-gray-500 uppercase tracking-[0.2em] font-black mt-2">Assets</span>
                         </div>
-                        <div className="flex-1 md:w-40 bg-black/40 backdrop-blur-2xl border border-white/10 rounded-[2rem] p-6 flex flex-col items-center justify-center text-center shadow-2xl opacity-60">
-                            <span className="text-4xl font-black text-white leading-none">{videos.length}</span>
-                            <span className="text-[10px] text-gray-500 uppercase tracking-[0.2em] font-black mt-2">Clips</span>
-                        </div>
+                        <button
+                            onClick={() => setIsClipsOnly(!isClipsOnly)}
+                            className={`flex-1 md:w-40 backdrop-blur-2xl border rounded-[2rem] p-6 flex flex-col items-center justify-center text-center shadow-2xl transition-all duration-500 scale-100 active:scale-95 ${isClipsOnly
+                                    ? 'bg-purple-500/20 border-purple-500/50 text-purple-400'
+                                    : 'bg-black/40 border-white/10 text-white hover:border-[#a855f7]/30'
+                                }`}
+                        >
+                            <span className="text-4xl font-black leading-none">{allVideos.length}</span>
+                            <span className="text-[10px] uppercase tracking-[0.2em] font-black mt-2">
+                                {isClipsOnly ? 'Viewing Clips' : 'Clips'}
+                            </span>
+                        </button>
                     </div>
                 </div>
 
@@ -237,15 +262,62 @@ export const SubjectProfile: React.FC<SubjectProfileProps> = ({ subject, images,
                         </div>
                     )}
 
-                    {/* Masonry Grid with logic for owners */}
+                    {/* Mixed Masonry Grid */}
                     <div className="pb-12">
                         <MasonryGrid
-                            images={displayImages}
+                            media={mixedMedia}
                             onImageClick={onImageClick}
+                            onVideoClick={onVideoClick}
                             subjects={subjects}
+                            isClipsOnly={isClipsOnly}
                             contextName={isOwner ? "OWNER VIEW" : undefined}
                         />
                     </div>
+
+                    {/* Videos Section */}
+                    {allVideos.length > 0 && (
+                        <div className="pt-20 border-t border-white/5">
+                            <div className="flex items-center gap-4 mb-12">
+                                <div className="p-3 bg-purple-500/10 rounded-2xl text-purple-400 shadow-inner">
+                                    <FileVideo size={24} />
+                                </div>
+                                <div>
+                                    <h2 className="text-3xl font-black text-white tracking-tighter uppercase">Subject Clips</h2>
+                                    <p className="text-gray-500 text-sm">Professional video coverage and highlights</p>
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+                                {allVideos.map((video) => (
+                                    <div
+                                        key={video.id}
+                                        onClick={() => onVideoClick(video)}
+                                        className="group relative aspect-video rounded-3xl overflow-hidden cursor-pointer bg-surface border border-white/5 hover:border-purple-500/50 transition-all duration-500 shadow-2xl"
+                                    >
+                                        <img
+                                            src={video.thumbnail || video.url}
+                                            alt={video.title}
+                                            className="w-full h-full object-cover opacity-60 group-hover:opacity-100 transition-all duration-700 scale-100 group-hover:scale-105"
+                                        />
+                                        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-100 group-hover:opacity-80 transition-opacity" />
+
+                                        <div className="absolute inset-0 flex items-center justify-center">
+                                            <div className="w-16 h-16 rounded-full bg-purple-500 text-black flex items-center justify-center shadow-2xl shadow-purple-500/40 transform scale-90 opacity-0 group-hover:scale-100 group-hover:opacity-100 transition-all duration-500">
+                                                <Play fill="currentColor" size={32} className="translate-x-1" />
+                                            </div>
+                                        </div>
+
+                                        <div className="absolute bottom-0 left-0 right-0 p-8">
+                                            <h3 className="text-xl font-black text-white mb-2 tracking-tight group-hover:text-purple-400 transition-colors uppercase">{video.title}</h3>
+                                            <div className="flex items-center gap-4 text-xs font-bold text-gray-400 uppercase tracking-widest">
+                                                <span className="flex items-center gap-1.5"><Clock size={14} /> {video.duration}</span>
+                                                <span className="bg-white/5 px-2 py-0.5 rounded border border-white/10">{video.category || 'Clip'}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </div>
 
             </div>

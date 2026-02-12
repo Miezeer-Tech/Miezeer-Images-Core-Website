@@ -14,6 +14,11 @@ interface EventDetailsProps {
 }
 
 export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], onBack, onImageClick, subjects }) => {
+   // Defensive guard: if event is somehow undefined, show loading
+   if (!event) {
+      return <div className="flex items-center justify-center min-h-[400px]"><div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin"></div></div>;
+   }
+
    const [copied, setCopied] = useState(false);
 
    // Pagination State

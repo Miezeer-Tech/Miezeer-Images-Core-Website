@@ -1,6 +1,6 @@
 
 import React, { useState, useRef, useMemo } from 'react';
-import { GalleryImage, GalleryVideo, Subject, Collection, Event, Category } from '../../types';
+import { GalleryImage, GalleryVideo, Subject, Collection, Event, Category, Interview } from '../../types';
 import { Search, Plus, Edit2, Trash2, X, Save, Image as ImageIcon, Upload, Link as LinkIcon, FileVideo, User, Loader2, Layers, Calendar, Zap, AlertTriangle, CheckCircle, LayoutList, Grid, Tag, Files } from 'lucide-react';
 import { uploadToFirebase } from '../../services/firebase';
 import { DataService } from '../../services/dataService';
@@ -12,12 +12,13 @@ interface AssetsTabProps {
     subjects: Subject[] | undefined;
     collections: Collection[] | undefined;
     events: Event[] | undefined;
+    interviews: Interview[] | undefined;
     categories: Category[];
     setImages: React.Dispatch<React.SetStateAction<GalleryImage[]>>;
     setVideos: React.Dispatch<React.SetStateAction<GalleryVideo[]>>;
 }
 
-export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects = [], collections = [], events = [], categories = [], setImages, setVideos }) => {
+export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects = [], collections = [], events = [], interviews = [], categories = [], setImages, setVideos }) => {
     const [assetType, setAssetType] = useState<'image' | 'video'>('image');
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState('All');
@@ -569,10 +570,18 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Association</label>
                                     <select id="asset-association" name="association" value={formData.eventId || formData.collectionId || ''} onChange={(e) => {
                                         const id = e.target.value;
-                                        if (events.some(ev => ev.id === id)) setFormData({ ...formData, eventId: id, collectionId: '' });
-                                        else setFormData({ ...formData, collectionId: id, eventId: '' });
+                                        if (events.some(ev => ev.id === id)) {
+                                            setFormData({ ...formData, eventId: id, collectionId: '', category: 'Event' });
+                                        } else if (interviews.some(i => i.id === id)) {
+                                            setFormData({ ...formData, eventId: id, collectionId: '', category: 'Interview' });
+                                        } else {
+                                            setFormData({ ...formData, collectionId: id, eventId: '', category: 'All' });
+                                        }
                                     }} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
                                         <option value="">None</option>
+                                        <optgroup label="Interviews">
+                                            {interviews.map(i => <option key={i.id} value={i.id}>{i.title}</option>)}
+                                        </optgroup>
                                         <optgroup label="Events">
                                             {events.map(ev => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
                                         </optgroup>
