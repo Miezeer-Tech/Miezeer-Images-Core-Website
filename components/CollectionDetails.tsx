@@ -99,7 +99,7 @@ export const CollectionDetails: React.FC<CollectionDetailsProps> = ({
       {/* Grid Content */}
       <div className="px-4 sm:px-8 pb-24">
         {displayImages.length > 0 ? (
-          <MasonryGrid images={displayImages} onImageClick={onImageClick} subjects={subjects} />
+          <MasonryGrid media={displayImages} onImageClick={onImageClick} subjects={subjects} />
         ) : (
           <div className="flex flex-col items-center justify-center py-20 bg-white/5 rounded-2xl border border-dashed border-white/10">
             {isLoading ? (

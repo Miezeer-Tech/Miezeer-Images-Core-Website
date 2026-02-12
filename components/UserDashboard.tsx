@@ -18,11 +18,11 @@ interface UserDashboardProps {
     subjects?: Subject[];
 }
 
-export const UserDashboard: React.FC<UserDashboardProps> = ({ 
-    user, 
-    savedImages, 
+export const UserDashboard: React.FC<UserDashboardProps> = ({
+    user,
+    savedImages,
     claimedSubject,
-    onImageClick, 
+    onImageClick,
     onLogout,
     onBuyCredits,
     onUnsave,
@@ -49,16 +49,16 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             {/* Header Profile Section */}
             <div className="bg-gradient-to-b from-surface via-background to-background pt-12 pb-8 px-4 sm:px-8">
                 <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center lg:items-start gap-10">
-                    
+
                     {/* Avatar */}
                     <div className="w-32 h-32 rounded-[1.5rem] bg-gradient-to-tr from-primary to-emerald-600 flex items-center justify-center text-4xl font-bold text-white shadow-2xl border-4 border-white/5 flex-shrink-0">
                         {user.email[0].toUpperCase()}
                     </div>
-                    
+
                     <div className="flex-1 text-center lg:text-left pt-2">
                         <h1 className="text-4xl font-bold text-white mb-2 tracking-tight">Welcome, {user.name || user.email.split('@')[0]}</h1>
                         <p className="text-gray-400 mb-6">{user.email} • {user.role}</p>
-                        
+
                         <div className="flex flex-wrap justify-center lg:justify-start gap-4 mb-8">
                             <div className="flex items-center gap-4 bg-white/5 px-5 py-3 rounded-2xl border border-white/5 hover:border-white/10 transition-colors">
                                 <div className="p-2 bg-primary/10 rounded-lg text-primary">
@@ -68,7 +68,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                     <span className="block text-xs text-gray-400 font-medium uppercase">Credits</span>
                                     <span className="block text-xl font-bold text-white leading-none">{user.credits}</span>
                                 </div>
-                                <button 
+                                <button
                                     onClick={onBuyCredits}
                                     className="ml-2 text-xs font-bold bg-primary text-black px-3 py-1.5 rounded-md hover:bg-green-400 transition-colors"
                                 >
@@ -76,7 +76,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                 </button>
                             </div>
 
-                             <div className="flex items-center gap-4 bg-white/5 px-5 py-3 rounded-2xl border border-white/5 hover:border-white/10 transition-colors">
+                            <div className="flex items-center gap-4 bg-white/5 px-5 py-3 rounded-2xl border border-white/5 hover:border-white/10 transition-colors">
                                 <div className="p-2 bg-red-500/10 rounded-lg text-red-400">
                                     <Heart size={20} />
                                 </div>
@@ -100,13 +100,13 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                     </div>
                                     <p className="text-primary/70 text-xs font-bold uppercase tracking-widest mb-3">Your Claimed Public Profile</p>
                                     <div className="flex flex-wrap justify-center sm:justify-start gap-2">
-                                        <button 
+                                        <button
                                             onClick={() => onViewProfile(claimedSubject)}
                                             className="flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-all border border-white/10"
                                         >
                                             View Public Page <ExternalLink size={12} />
                                         </button>
-                                        <button 
+                                        <button
                                             onClick={onEditProfile}
                                             className="flex items-center gap-2 px-4 py-2 bg-primary text-black rounded-xl text-xs font-bold transition-all hover:bg-green-400"
                                         >
@@ -122,7 +122,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         <button className="flex items-center gap-3 px-5 py-3 rounded-xl bg-white/5 hover:bg-white/10 text-white transition-colors text-sm font-medium border border-white/5">
                             <Settings size={18} /> Account Settings
                         </button>
-                        <button 
+                        <button
                             onClick={onLogout}
                             className="flex items-center gap-3 px-5 py-3 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 transition-colors text-sm font-medium border border-red-500/10"
                         >
@@ -135,20 +135,18 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             {/* Content Tabs */}
             <div className="max-w-7xl mx-auto px-4 sm:px-8 mt-12">
                 <div className="flex gap-8 border-b border-white/10 mb-8">
-                    <button 
+                    <button
                         onClick={() => setActiveTab('saved')}
-                        className={`pb-4 px-2 text-sm font-bold uppercase tracking-wide transition-colors relative ${
-                            activeTab === 'saved' ? 'text-white' : 'text-gray-500 hover:text-gray-300'
-                        }`}
+                        className={`pb-4 px-2 text-sm font-bold uppercase tracking-wide transition-colors relative ${activeTab === 'saved' ? 'text-white' : 'text-gray-500 hover:text-gray-300'
+                            }`}
                     >
                         Saved Images
                         {activeTab === 'saved' && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-primary rounded-t-full shadow-[0_0_10px_theme(colors.primary)]" />}
                     </button>
-                    <button 
+                    <button
                         onClick={() => setActiveTab('purchased')}
-                        className={`pb-4 px-2 text-sm font-bold uppercase tracking-wide transition-colors relative ${
-                            activeTab === 'purchased' ? 'text-white' : 'text-gray-500 hover:text-gray-300'
-                        }`}
+                        className={`pb-4 px-2 text-sm font-bold uppercase tracking-wide transition-colors relative ${activeTab === 'purchased' ? 'text-white' : 'text-gray-500 hover:text-gray-300'
+                            }`}
                     >
                         Purchased Assets
                         {activeTab === 'purchased' && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-primary rounded-t-full shadow-[0_0_10px_theme(colors.primary)]" />}
@@ -159,9 +157,9 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                 {activeTab === 'saved' && (
                     <div className="animate-slide-up">
                         {savedImages.length > 0 ? (
-                            <MasonryGrid 
-                                images={savedImages} 
-                                onImageClick={(img) => onImageClick(img, savedImages)} 
+                            <MasonryGrid
+                                media={savedImages}
+                                onImageClick={(img) => onImageClick(img, savedImages)}
                                 savedIds={new Set(savedImages.map(i => i.id))}
                                 onSave={(e, img) => {
                                     e.stopPropagation();
@@ -172,7 +170,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                         ) : (
                             <div className="flex flex-col items-center justify-center py-20 border-2 border-dashed border-white/10 rounded-2xl bg-white/5">
                                 <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mb-4">
-                                     <Heart size={32} className="text-gray-600" />
+                                    <Heart size={32} className="text-gray-600" />
                                 </div>
                                 <h3 className="text-xl font-bold text-white mb-2">No saved images yet</h3>
                                 <p className="text-gray-500">Heart items while browsing to save them here.</p>
@@ -189,18 +187,18 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                                 <p className="text-gray-400">Loading your assets...</p>
                             </div>
                         ) : purchasedAssets.length > 0 ? (
-                            <MasonryGrid 
-                                images={purchasedAssets as GalleryImage[]} 
-                                onImageClick={(img) => onImageClick(img, purchasedAssets as GalleryImage[])} 
+                            <MasonryGrid
+                                media={purchasedAssets as GalleryImage[]}
+                                onImageClick={(img) => onImageClick(img, purchasedAssets as GalleryImage[])}
                                 subjects={subjects}
                             />
                         ) : (
                             <div className="flex flex-col items-center justify-center py-20 border-2 border-dashed border-white/10 rounded-2xl bg-white/5">
-                                 <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mb-4">
+                                <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mb-4">
                                     <Download size={32} className="text-gray-600" />
-                                 </div>
-                                 <h3 className="text-xl font-bold text-white mb-2">No purchased assets</h3>
-                                 <p className="text-gray-500">Your bought items will appear here for redownload.</p>
+                                </div>
+                                <h3 className="text-xl font-bold text-white mb-2">No purchased assets</h3>
+                                <p className="text-gray-500">Your bought items will appear here for redownload.</p>
                             </div>
                         )}
                     </div>

@@ -157,7 +157,7 @@ export const Editorial: React.FC<EditorialProps> = ({ images, onImageClick, onSa
                     </div>
 
                     <div className="flex-1">
-                        <MasonryGrid images={filteredImages} onImageClick={onImageClick} onSave={onSave} savedIds={savedIds} subjects={subjects} />
+                        <MasonryGrid media={filteredImages} onImageClick={onImageClick} onSave={onSave} savedIds={savedIds} subjects={subjects} />
                     </div>
                 </div>
             </div>

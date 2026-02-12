@@ -187,7 +187,7 @@ export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], 
                   <span className="bg-primary text-black text-xs font-bold px-2 py-0.5 rounded">{displayImages.length}</span>
                </div>
 
-               <MasonryGrid images={visibleImages} onImageClick={onImageClick} subjects={subjects} contextName={event.title} />
+               <MasonryGrid media={visibleImages} onImageClick={onImageClick} subjects={subjects} contextName={event.title} />
 
                {/* Load More Button */}
                {remainingCount > 0 && (
