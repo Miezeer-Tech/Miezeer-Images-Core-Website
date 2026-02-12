@@ -47,36 +47,55 @@ exports.proxyDownload = onRequest({ timeoutSeconds: 300, memory: "1GiB", maxInst
     }
 
     try {
-        console.log(`[Proxy V2] Start fetch: ${url}`);
+        console.log(`[Proxy V3] Start fetch: ${url}`);
+        console.log(`[Proxy V3] Filename: ${filename}`);
+
+        // Abort controller for fetch timeout (290s to stay within 300s function limit)
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 290000);
 
         const response = await fetch(url, {
+            signal: controller.signal,
             headers: {
-                'User-Agent': 'Mozilla/5.0'
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
+                'Accept': '*/*'
             }
         });
 
+        clearTimeout(timeoutId);
+
         if (!response.ok) {
-            console.error(`[Proxy] Remote error: ${response.status}`);
-            res.status(response.status).send(`Remote error: ${response.status}`);
+            console.error(`[Proxy] Remote error: ${response.status} ${response.statusText}`);
+            // Attempt to read error body for logs
+            const errText = await response.text().catch(() => 'No text');
+            console.error(`[Proxy] Remote error body: ${errText.substring(0, 100)}`);
+            res.status(response.status).send(`Remote error: ${response.status} ${response.statusText}`);
             return;
         }
 
         const contentType = response.headers.get('content-type') || 'application/octet-stream';
+        const contentLength = response.headers.get('content-length');
         const safeFilename = (filename || 'download').replace(/[^a-zA-Z0-9.\-_]/g, '_');
 
         res.setHeader('Content-Type', contentType);
         res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+        if (contentLength) res.setHeader('Content-Length', contentLength);
 
         if (response.body) {
+            // Stream the response body to the client
             Readable.fromWeb(response.body).pipe(res);
+            console.log(`[Proxy] Streaming started for ${safeFilename}`);
         } else {
             res.status(500).send("No response body");
         }
 
     } catch (error) {
-        console.error('[Proxy] Error:', error);
+        console.error('[Proxy] Error:', error.name === 'AbortError' ? 'Timeout' : error);
         if (!res.headersSent) {
-            res.status(500).send(`Proxy failed: ${error.message}`);
+            const statusCode = error.name === 'AbortError' ? 504 : 500;
+            res.status(statusCode).send(`Proxy failed: ${error.message}`);
+        } else {
+            res.end();
         }
     }
 });
