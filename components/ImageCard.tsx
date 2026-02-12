@@ -50,7 +50,7 @@ export const ImageCard: React.FC<ImageCardProps> = ({
     }
   };
 
-  const displayPrice = item.eventId ? 1 : (item.price ?? 5);
+  const displayPrice = item.eventId ? 199 : (item.price ?? 5);
 
   // Image handling
   const imageItem = item as GalleryImage;
