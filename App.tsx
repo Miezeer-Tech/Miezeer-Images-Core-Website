@@ -167,10 +167,17 @@ const SubjectProfileWrapper = ({ subjects, images, videos, onImageClick, onVideo
           if (results.length > 0) {
             setLocalSubject(results[0]);
           } else {
-            // Also check by ID just in case
+            // 2. Check by ID just in case
             const byId = await DataService.getAll<Subject>('subjects');
-            const found = byId.find(s => s.id === slug);
-            if (found) setLocalSubject(found);
+            const foundById = byId.find(s => s.id === slug);
+            if (foundById) {
+              setLocalSubject(foundById);
+            } else {
+              // 3. Fallback: Compare generated slugs (Sync with backend)
+              const generateSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').trim();
+              const foundByGeneratedSlug = byId.find(s => s.name && generateSlug(s.name) === slug);
+              if (foundByGeneratedSlug) setLocalSubject(foundByGeneratedSlug);
+            }
           }
         } catch (e) {
           console.error("Fallback fetch failed", e);

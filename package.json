@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && npm run build:server",
+    "build": "vite build && rm -rf functions/dist && cp -r dist functions/ && npm run build:server",
     "build:server": "tsc -p tsconfig.server.json",
     "start": "node server.js",
     "lint": "eslint ."

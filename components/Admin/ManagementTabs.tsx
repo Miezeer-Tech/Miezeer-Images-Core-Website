@@ -104,6 +104,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                     avatar: formData.avatar,
                     coverImage: formData.coverImage,
                     socials: formData.socials,
+                    slug: formData.slug || formData.name.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').trim(),
                     isClaimed: formData.isClaimed || false
                 };
 
