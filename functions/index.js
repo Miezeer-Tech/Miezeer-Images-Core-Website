@@ -142,6 +142,32 @@ try {
     indexHtml = '<h1>Error: Site Under Maintenance</h1>';
 }
 
+// --- Helper: Inject hero image preload + settings into HTML for instant LCP ---
+function injectHeroPreload(html, settings) {
+    if (!settings || !settings.heroImage) return html;
+    const heroUrl = settings.heroImage;
+    const preloadTag = `
+    <!-- SSR-injected hero image preload for instant LCP -->
+    <link rel="preload" as="image" href="${heroUrl}" fetchpriority="high">
+    <script>
+      try { localStorage.setItem('miezeer_hero_image_url', '${heroUrl.replace(/'/g, "\\'")}'); } catch(e) {}
+      window.INITIAL_SETTINGS = ${JSON.stringify(settings)};
+    </script>
+    `;
+    return html.replace('</head>', `${preloadTag}\n</head>`);
+}
+
+// --- Homepage handler: inject hero preload for instant LCP on first visit ---
+app.get('/', async (req, res) => {
+    // Refresh settings if stale
+    if (Date.now() - settingsCache.lastUpdated > CACHE_TTL) {
+        await fetchSettings();
+    }
+
+    let html = injectHeroPreload(indexHtml, settingsCache.data);
+    res.send(html);
+});
+
 // Handler for /profile/:slug
 app.get('/profile/:slug', async (req, res) => {
     const { slug } = req.params;
@@ -459,8 +485,13 @@ app.get('/search', async (req, res) => {
 });
 
 // Fallback for everything else (if routed here)
-app.get('*', (req, res) => {
-    res.send(indexHtml);
+app.get('*', async (req, res) => {
+    // Refresh settings if stale
+    if (Date.now() - settingsCache.lastUpdated > CACHE_TTL) {
+        await fetchSettings();
+    }
+    let html = injectHeroPreload(indexHtml, settingsCache.data);
+    res.send(html);
 });
 
 exports.ssr = onRequest({
