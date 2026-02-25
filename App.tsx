@@ -345,22 +345,22 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  // --- Auth Persistence & Firebase Init (Deferred) ---
+  // --- Auth Persistence & Firebase Init (Deferred until idle) ---
   useEffect(() => {
     let unsubscribe: () => void;
 
     const initAuth = async () => {
       try {
         // Dynamic Import of Firebase Services
-        const { initializeFirebase, onAuthStateChanged, getAuthInstance, getDb } = await import('./services/firebase');
+        const { initializeFirebase, onAuthStateChanged, getAuthLazy, getDb } = await import('./services/firebase');
         const { doc, getDoc } = await import('firebase/firestore');
         const { UserService } = await import('./services/userService');
 
-        await initializeFirebase(); // Ensure Firebase is initialized
-        const auth = getAuthInstance();
+        await initializeFirebase(); // Ensure Firebase core + Firestore is initialized
+        const auth = await getAuthLazy(); // Lazy-load Auth only when needed
         const db = getDb();
 
-        unsubscribe = onAuthStateChanged(auth, async (firebaseUser: any) => {
+        unsubscribe = await onAuthStateChanged(auth, async (firebaseUser: any) => {
           if (firebaseUser) {
             try {
               const userDocRef = doc(db, 'users', firebaseUser.uid);
@@ -406,7 +406,13 @@ export const App: React.FC = () => {
       }
     };
 
-    initAuth();
+    // Defer auth init until the browser is idle so it doesn't block FCP/LCP
+    const startAuth = () => initAuth();
+    if ('requestIdleCallback' in window) {
+      (window as any).requestIdleCallback(startAuth, { timeout: 3000 });
+    } else {
+      setTimeout(startAuth, 1000);
+    }
 
     return () => {
       if (unsubscribe) unsubscribe();

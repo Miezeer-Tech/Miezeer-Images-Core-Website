@@ -58,7 +58,7 @@ export const Hero: React.FC<HeroProps> = ({ onSearch, settings }) => {
 
       {/* Content Container */}
       <div className="relative z-10 w-full max-w-4xl px-4 text-center flex flex-col items-center justify-center h-full pt-4">
-        <div className="animate-slide-up w-full max-w-3xl">
+        <div className="animate-fade-in w-full max-w-3xl">
 
           <h1 className="text-4xl md:text-6xl font-black tracking-tighter text-white mb-2 drop-shadow-2xl">
             {title}
