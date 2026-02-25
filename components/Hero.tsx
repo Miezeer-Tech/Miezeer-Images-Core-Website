@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { GlassSearchBar } from './GlassSearchBar';
 import { SiteSettings } from '../types';
 
@@ -8,22 +8,32 @@ interface HeroProps {
   settings: SiteSettings | null;
 }
 
+const HERO_CACHE_KEY = 'miezeer_hero_image_url';
+
 export const Hero: React.FC<HeroProps> = ({ onSearch, settings }) => {
   const [query, setQuery] = useState('');
 
-  // Don't render until settings are loaded to avoid fallback flash
-  if (!settings) {
-    return (
-      <div className="relative w-full h-[320px] md:h-[400px] flex items-center justify-center overflow-hidden bg-zinc-900/50">
-        <div className="w-12 h-12 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
-      </div>
-    );
-  }
+  // Read from localStorage immediately for instant LCP on repeat visits
+  const [bgImage, setBgImage] = useState<string>(() => {
+    try {
+      return localStorage.getItem(HERO_CACHE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
 
-  // Use settings directly - no fallbacks
-  const bgImage = settings.heroImage;
-  const title = settings.heroTitle;
-  const subtitle = settings.heroSubtitle;
+  // When settings arrive from Firestore, update and persist to cache
+  useEffect(() => {
+    if (settings?.heroImage && settings.heroImage !== bgImage) {
+      setBgImage(settings.heroImage);
+      try {
+        localStorage.setItem(HERO_CACHE_KEY, settings.heroImage);
+      } catch { }
+    }
+  }, [settings?.heroImage]);
+
+  const title = settings?.heroTitle || 'Miezeer Images';
+  const subtitle = settings?.heroSubtitle || 'Premium Stock Media & Editorial Coverage';
 
   return (
     <div className="relative w-full h-[320px] md:h-[400px] flex items-center justify-center overflow-hidden">
@@ -32,13 +42,14 @@ export const Hero: React.FC<HeroProps> = ({ onSearch, settings }) => {
         {bgImage && (
           <img
             src={bgImage}
-            alt="Hero Background"
+            alt=""
             fetchPriority="high"
             loading="eager"
             decoding="async"
             width={1920}
             height={400}
-            className="w-full h-full object-cover opacity-60 scale-105 transition-all duration-1000 animate-fade-in"
+            aria-hidden="true"
+            className="w-full h-full object-cover opacity-60 scale-105"
           />
         )}
         <div className="absolute inset-0 bg-background/40 backdrop-blur-sm"></div>

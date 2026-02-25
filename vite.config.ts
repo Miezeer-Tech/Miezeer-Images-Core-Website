@@ -55,13 +55,21 @@ export default defineConfig(({ mode }) => {
             },
             rollupOptions: {
                 output: {
-                    manualChunks: {
-                        'vendor-react': ['react', 'react-dom', 'react-router-dom', 'react-helmet-async'],
-                        'firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/storage']
-                        // 'ui' chunk removed to allow lucide-react icons to be tree-shaken and split into lazy chunks
+                    manualChunks(id: string) {
+                        // React core - loaded first
+                        if (id.includes('react') || id.includes('react-dom') || id.includes('react-router') || id.includes('react-helmet')) {
+                            return 'vendor-react';
+                        }
+                        // Split Firebase by sub-package for better loading priority
+                        if (id.includes('firebase/auth')) return 'firebase-auth';
+                        if (id.includes('firebase/storage')) return 'firebase-storage';
+                        if (id.includes('firebase/analytics')) return 'firebase-analytics';
+                        if (id.includes('firebase/firestore')) return 'firebase-firestore';
+                        if (id.includes('firebase/app') || id.includes('@firebase')) return 'firebase-core';
                     }
                 }
-            }
+            },
+            chunkSizeWarningLimit: 600,
         }
     };
 });

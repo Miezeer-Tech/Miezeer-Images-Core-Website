@@ -440,6 +440,10 @@ export const App: React.FC = () => {
               totalSiteViews: data.totalSiteViews
             } as SiteSettings;
             setSettings(loadedSettings);
+            // Persist the hero image URL for instant LCP on next visit
+            if (data.heroImage) {
+              try { localStorage.setItem('miezeer_hero_image_url', data.heroImage); } catch { }
+            }
           } else {
             console.warn("[Settings Listener] Settings document not found. Using defaults.");
             setSettings({
