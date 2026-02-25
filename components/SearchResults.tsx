@@ -8,8 +8,8 @@ interface SearchResultsProps {
     query: string;
     images: GalleryImage[];
     foundSubjects?: Subject[];
-    onImageClick: (image: GalleryImage) => void;
-    onSubjectClick?: (subject: Subject) => void;
+    onImageClick: (image: GalleryImage, list?: any[]) => void;
+    onSubjectClick: (subject: Subject) => void;
     subjects?: Subject[]; // Full list for grid mapping
 }
 

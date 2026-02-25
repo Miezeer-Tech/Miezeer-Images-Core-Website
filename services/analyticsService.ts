@@ -13,6 +13,26 @@ export const AnalyticsService = {
         try {
             const ref = doc(db, 'settings', 'global_stats');
             await updateDoc(ref, { totalSiteViews: increment(1) });
+
+            // Log detailed traffic entry
+            const logRef = doc(db, 'traffic_log', `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+
+            // Temporary session ID for better "Live Now" estimation
+            let sessionId = sessionStorage.getItem('analytics_session_id');
+            if (!sessionId) {
+                sessionId = Math.random().toString(36).slice(2, 10);
+                sessionStorage.setItem('analytics_session_id', sessionId);
+            }
+
+            await setDoc(logRef, {
+                timestamp: Date.now(),
+                createdAt: Date.now(), // Added for DataService sorting compatibility
+                sessionId,
+                referrer: document.referrer || 'direct',
+                path: window.location.pathname,
+                userAgent: navigator.userAgent,
+                language: navigator.language
+            });
         } catch (e) {
             // If doc doesn't exist, create it
             const ref = doc(db, 'settings', 'global_stats');
@@ -56,10 +76,22 @@ export const AnalyticsService = {
                 const logRef = doc(db, 'downloads_log', `${id}_${Date.now()}`);
                 await setDoc(logRef, {
                     assetId: id,
-                    title: data.title || 'Untitled',
+                    title: data.title || 'Untitled Asset',
                     thumbnail: type === 'images' ? data.optimizedUrl || data.url : data.thumbnail || '',
                     type: type === 'images' ? 'Image' : 'Video',
-                    timestamp: Date.now()
+                    timestamp: Date.now(),
+                    createdAt: Date.now() // Added for DataService sorting compatibility
+                });
+            } else {
+                // Fallback for logging if snap doesn't exist yet (unlikely but safe)
+                const logRef = doc(db, 'downloads_log', `fallback_${id}_${Date.now()}`);
+                await setDoc(logRef, {
+                    assetId: id,
+                    title: 'Asset (Loading Details...)',
+                    thumbnail: '',
+                    type: type === 'images' ? 'Image' : 'Video',
+                    timestamp: Date.now(),
+                    createdAt: Date.now() // Added for DataService sorting compatibility
                 });
             }
         } catch (e) {

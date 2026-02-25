@@ -3,14 +3,14 @@ import pg from 'pg';
 const { Pool } = pg;
 
 /**
- * Database configuration for Google Cloud environment.
- * In Cloud Run, DATABASE_URL should point to the Cloud SQL Proxy or Unix Socket.
- * Format: postgres://user:pass@/dbname?host=/cloudsql/project:region:instance
+ * Database configuration.
+ * DATABASE_URL should point to the PostgreSQL connection string.
+ * Format: postgres://user:pass@host:port/dbname
  */
 const connectionString = process.env.DATABASE_URL;
 
 if (!connectionString && process.env.NODE_ENV === 'production') {
-    console.warn("WARNING: DATABASE_URL not found in environment. Cloud SQL connection will fail.");
+  console.warn("WARNING: DATABASE_URL not found in environment. Cloud SQL connection will fail.");
 }
 
 const pool = new Pool({

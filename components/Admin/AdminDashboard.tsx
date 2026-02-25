@@ -49,6 +49,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [downloadLogs, setDownloadLogs] = useState<DownloadLog[]>([]);
+  const [trafficLogs, setTrafficLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
 
@@ -68,6 +69,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
       unsubscribers.push(DataService.subscribe('users', (data) => setUsers(data)));
       unsubscribers.push(DataService.subscribe('claims', (data) => setClaims(data)));
       unsubscribers.push(DataService.subscribe('downloads_log', (data) => setDownloadLogs(data)));
+      unsubscribers.push(DataService.subscribe('traffic_log', (data) => setTrafficLogs(data)));
 
       setLoading(false);
     } catch (err) {
@@ -83,10 +85,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
   const handleApproveClaim = async (id: string) => {
     const claim = claims.find(c => c.id === id);
     if (claim) {
-      await ClaimService.updateStatus(id, 'Approved', claim.subjectId);
+      const createdUser = await ClaimService.updateStatus(id, 'Approved', claim.subjectId);
       setClaims(claims.map(c => c.id === id ? { ...c, status: 'Approved' } : c));
+
+      // Add or update the claimant in the local users list so they appear in the Users tab immediately
+      if (createdUser) {
+        setUsers(prev => {
+          const exists = prev.some(u => u.id === createdUser.id);
+          if (exists) {
+            return prev.map(u => u.id === createdUser.id ? { ...u, role: 'Subject' } as User : u);
+          }
+          return [createdUser as User, ...prev];
+        });
+      }
+
       // Update global subjects state via prop
-      props.setSubjects(props.subjects.map(s => s.id === claim.subjectId ? { ...s, isClaimed: true, ownerId: claim.claimantId } : s));
+      const ownerId = createdUser?.id || claim.claimantId;
+      props.setSubjects(props.subjects.map(s => s.id === claim.subjectId ? { ...s, isClaimed: true, ownerId } : s));
     }
   };
 
@@ -100,35 +115,55 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
     }
   };
 
-  const handleSyncEventCounts = async () => {
+  const handleSyncAllCounts = async () => {
     const db = getDb();
     if (!db || isSyncing) return;
 
-    if (!confirm("This will recalculate all event image counts. Proceed?")) return;
+    if (!confirm("This will recalculate all image and video counts for events, interviews, and collections. Proceed?")) return;
 
     setIsSyncing(true);
     try {
       const batch = writeBatch(db);
-      let count = 0;
+      let updates = 0;
 
+      // 1. Sync Event Image Counts
       for (const event of events) {
         const imageCount = images.filter(img => img.eventId === event.id).length;
         if (event.imageCount !== imageCount) {
-          const ref = doc(db, 'events', event.id);
-          batch.update(ref, { imageCount });
-          count++;
+          batch.update(doc(db, 'events', event.id), { imageCount });
+          updates++;
         }
       }
 
-      if (count > 0) {
+      // 2. Sync Interview Video Counts
+      for (const interview of interviews) {
+        const videoCount = videos.filter(vid => vid.eventId === interview.id).length;
+        if (interview.videoCount !== videoCount) {
+          batch.update(doc(db, 'interviews', interview.id), { videoCount });
+          updates++;
+        }
+      }
+
+      // 3. Sync Collection Counts (Images + Videos)
+      for (const collection of collections) {
+        const imageCount = images.filter(img => img.collectionId === collection.id).length;
+        const videoCount = videos.filter(vid => vid.collectionId === collection.id).length;
+        const totalCount = imageCount + videoCount;
+        if (collection.count !== totalCount) {
+          batch.update(doc(db, 'collections', collection.id), { count: totalCount });
+          updates++;
+        }
+      }
+
+      if (updates > 0) {
         await batch.commit();
-        alert(`Successfully synced ${count} events.`);
+        alert(`Successfully synced ${updates} items.`);
       } else {
-        alert("All events are already in sync.");
+        alert("Everything is already in sync!");
       }
     } catch (err) {
       console.error("Sync failed", err);
-      alert("Failed to sync event counts.");
+      alert("Failed to sync counts.");
     } finally {
       setIsSyncing(false);
     }
@@ -199,7 +234,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
           interviews={interviews}
           campaigns={campaigns}
           downloadLogs={downloadLogs}
-          onSyncCounts={handleSyncEventCounts}
+          trafficLogs={trafficLogs}
+          onSyncCounts={handleSyncAllCounts}
           isSyncing={isSyncing}
         />
       );

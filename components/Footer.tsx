@@ -1,5 +1,5 @@
 import React from 'react';
-import { Camera, Mail, MapPin, Instagram, Twitter, Linkedin } from 'lucide-react';
+import { Mail, Instagram, Twitter, Linkedin } from 'lucide-react';
 
 interface FooterProps {
     onNavigate: (view: string) => void;
@@ -48,7 +48,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                             <li><button onClick={() => onNavigate('interviews')} className="hover:text-primary transition-colors">Interviews</button></li>
                             <li><button onClick={() => onNavigate('booking')} className="hover:text-primary transition-colors">Booking</button></li>
                             <li><button onClick={() => onNavigate('licensing')} className="hover:text-primary transition-colors">Licensing</button></li>
-                            <li><a href="#" className="hover:text-primary transition-colors">Terms of Service</a></li>
+                            <li><button onClick={() => onNavigate('terms')} className="hover:text-primary transition-colors">Terms of Service</button></li>
                         </ul>
                     </div>
 
@@ -56,17 +56,9 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                     <div>
                         <h4 className="font-bold text-white mb-6">Contact</h4>
                         <ul className="space-y-4 text-sm text-gray-400">
-                            <li className="flex items-start gap-3">
-                                <MapPin size={16} className="mt-1 text-primary" />
-                                <span>123 Creative Ave,<br />Los Angeles, CA 90012</span>
-                            </li>
                             <li className="flex items-center gap-3">
                                 <Mail size={16} className="text-primary" />
                                 <span>support@miezeer.com</span>
-                            </li>
-                            <li className="flex items-center gap-3">
-                                <Camera size={16} className="text-primary" />
-                                <span>+1 (555) 123-4567</span>
                             </li>
                         </ul>
                     </div>

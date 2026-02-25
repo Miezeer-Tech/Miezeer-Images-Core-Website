@@ -5,13 +5,15 @@ import { ImageOff } from 'lucide-react';
 interface MasonryGridProps {
   media: (GalleryImage | GalleryVideo)[];
   savedIds?: Set<string>;
-  onImageClick: (image: GalleryImage) => void;
-  onVideoClick?: (video: GalleryVideo) => void;
+  onImageClick: (image: GalleryImage, list?: any[]) => void;
+  onVideoClick?: (video: GalleryVideo, list?: any[]) => void;
   onSave?: (e: React.MouseEvent, image: GalleryImage) => void;
   onSubjectClick?: (subject: Subject) => void;
   subjects?: Subject[];
   contextName?: string;
   isClipsOnly?: boolean;
+  mediaConfig?: { [imageId: string]: { isHidden?: boolean; order?: number } };
+  isOwner?: boolean;
 }
 
 export const MasonryGrid: React.FC<MasonryGridProps> = ({
@@ -23,7 +25,9 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
   onSubjectClick,
   subjects = [],
   contextName,
-  isClipsOnly = false
+  isClipsOnly = false,
+  mediaConfig,
+  isOwner = false
 }) => {
   if (media.length === 0) {
     return (
@@ -40,20 +44,24 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
   return (
     <div className="w-full px-2 sm:px-4 animate-fade-in">
       <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 2xl:columns-5 gap-6">
-        {media.map((item) => (
-          <ImageCard
-            key={item.id}
-            item={item}
-            isSaved={savedIds?.has(item.id)}
-            onClick={onImageClick}
-            onVideoClick={onVideoClick}
-            onSave={onSave}
-            onSubjectClick={onSubjectClick}
-            subjects={subjects}
-            contextName={contextName}
-            isClipsOnly={isClipsOnly}
-          />
-        ))}
+        {media.map((item) => {
+          const isHidden = isOwner && mediaConfig?.[item.id]?.isHidden;
+          return (
+            <ImageCard
+              key={item.id}
+              item={item}
+              isSaved={savedIds?.has(item.id)}
+              onClick={(img) => onImageClick(img, media)}
+              onVideoClick={(vid) => onVideoClick?.(vid, media)}
+              onSave={onSave}
+              onSubjectClick={onSubjectClick}
+              subjects={subjects}
+              contextName={contextName}
+              isClipsOnly={isClipsOnly}
+              isHidden={!!isHidden}
+            />
+          );
+        })}
       </div>
     </div>
   );

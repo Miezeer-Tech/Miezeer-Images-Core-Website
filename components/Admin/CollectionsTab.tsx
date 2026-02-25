@@ -2,8 +2,9 @@ import React, { useState, useRef } from 'react';
 import { Collection, GalleryImage } from '../../types';
 import { Search, Plus, Edit2, Trash2, X, Save, Layers, Upload, Link as LinkIcon, Loader2, ImageOff, ArrowLeft, Image as ImageIcon } from 'lucide-react';
 import { DataService } from '../../services/dataService';
-import { uploadToFirebase } from '../../services/firebase';
+import { getDb, uploadToFirebase } from '../../services/firebase';
 import { compressImage } from '../../services/imageCompression';
+import { doc, updateDoc, increment } from 'firebase/firestore';
 
 interface CollectionsTabProps {
     collections: Collection[];
@@ -82,11 +83,16 @@ export const CollectionsTab: React.FC<CollectionsTabProps> = ({ collections, set
                     return;
                 }
             }
+
+            // Auto-calculate count based on actual images with collectionId
+            const collectionId = editingId || '';
+            const calculatedCount = images.filter(img => img.collectionId === collectionId).length;
+
             const payload = {
                 title: formData.title,
                 image: finalImageUrl,
                 description: formData.description,
-                count: parseInt(String(formData.count || 0), 10)
+                count: calculatedCount > 0 ? calculatedCount : parseInt(String(formData.count || 0), 10)
             };
             if (editingId) {
                 await DataService.update('collections', editingId, payload);
@@ -170,7 +176,10 @@ export const CollectionsTab: React.FC<CollectionsTabProps> = ({ collections, set
             const newCount = (managedCollection.count || 0) + successCount;
             const updatedCollection = { ...managedCollection, count: newCount };
 
-            await DataService.update('collections', managedCollection.id, { count: newCount });
+            const db = getDb();
+            if (db) {
+                await updateDoc(doc(db, 'collections', managedCollection.id), { count: increment(successCount) });
+            }
             setCollections(collections.map(c => c.id === managedCollection.id ? updatedCollection : c));
             setManagedCollection(updatedCollection);
 
@@ -199,7 +208,11 @@ export const CollectionsTab: React.FC<CollectionsTabProps> = ({ collections, set
             if (managedCollection) {
                 const newCount = Math.max(0, (managedCollection.count || 0) - 1);
                 const updatedCollection = { ...managedCollection, count: newCount };
-                await DataService.update('collections', managedCollection.id, { count: newCount });
+
+                const db = getDb();
+                if (db) {
+                    await updateDoc(doc(db, 'collections', managedCollection.id), { count: increment(-1) });
+                }
                 setCollections(collections.map(c => c.id === managedCollection.id ? updatedCollection : c));
                 setManagedCollection(updatedCollection);
             }
@@ -209,6 +222,25 @@ export const CollectionsTab: React.FC<CollectionsTabProps> = ({ collections, set
     };
 
     const filteredCollections = collections.filter(c => c.title.toLowerCase().includes(search.toLowerCase()));
+
+    const handleSyncAllCounts = async () => {
+        if (!confirm('This will recalculate counts for all collections based on images with matching collectionId. Continue?')) return;
+
+        try {
+            const updatedCollections = await Promise.all(
+                collections.map(async (col) => {
+                    const count = images.filter(img => img.collectionId === col.id).length;
+                    await DataService.update('collections', col.id, { count });
+                    return { ...col, count };
+                })
+            );
+            setCollections(updatedCollections);
+            alert(`Successfully synced ${updatedCollections.length} collections!`);
+        } catch (error) {
+            console.error("Sync failed:", error);
+            alert("Failed to sync collection counts");
+        }
+    };
 
     // View: Managed Collection Content
     if (managedCollection) {
@@ -272,12 +304,20 @@ export const CollectionsTab: React.FC<CollectionsTabProps> = ({ collections, set
                     <div className="absolute -inset-0.5 bg-gradient-to-r from-primary/30 to-blue-500/30 rounded-xl blur opacity-0 group-hover:opacity-100 transition duration-500"></div>
                     <div className="relative">
                         <Search className="absolute left-3 top-2.5 text-gray-500 z-10" size={18} />
-                        <input type="text" placeholder="Search collections..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full bg-surface border border-white/10 rounded-xl pl-10 pr-4 py-2 text-white focus:outline-none focus:border-primary relative z-0" />
+                        <input type="text" placeholder="Search collections..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full bg-surface border border-white/10 rounded-xl pl-10 pr-4 py-2 text-white focus:outline-none focus:border-primary relative z-0 text-base" />
                     </div>
                 </div>
-                <button onClick={() => handleOpenModal()} className="bg-primary hover:bg-green-500 text-black font-bold px-6 py-2 rounded-xl flex items-center gap-2 transition-colors shadow-lg shadow-primary/20">
-                    <Plus size={18} /> New Collection
-                </button>
+                <div className="flex items-center gap-3">
+                    <button
+                        onClick={handleSyncAllCounts}
+                        className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2 rounded-xl flex items-center gap-2 transition-colors shadow-lg shadow-blue-500/20"
+                    >
+                        <Layers size={18} /> Sync Counts
+                    </button>
+                    <button onClick={() => handleOpenModal()} className="bg-primary hover:bg-green-500 text-black font-bold px-6 py-2 rounded-xl flex items-center gap-2 transition-colors shadow-lg shadow-primary/20">
+                        <Plus size={18} /> New Collection
+                    </button>
+                </div>
             </div>
 
             <div className="bg-surface border border-white/5 rounded-2xl overflow-hidden">

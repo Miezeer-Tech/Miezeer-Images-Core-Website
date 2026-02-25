@@ -61,7 +61,7 @@ export const Hero: React.FC<HeroProps> = ({ onSearch, settings }) => {
             value={query}
             onChange={setQuery}
             onSearchClick={() => query.trim() && onSearch(query)}
-            placeholder="Search over 340 million assets..."
+            placeholder="Search Event Name or Person Name"
             showButton={true}
             className="mb-8 w-full shadow-2xl"
           />

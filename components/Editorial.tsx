@@ -6,7 +6,7 @@ import { GlassSearchBar } from './GlassSearchBar';
 
 interface EditorialProps {
     images: GalleryImage[];
-    onImageClick: (image: GalleryImage) => void;
+    onImageClick: (image: GalleryImage, list?: any[]) => void;
     onSave: (e: React.MouseEvent, image: GalleryImage) => void;
     savedIds: Set<string>;
     subjects?: Subject[];

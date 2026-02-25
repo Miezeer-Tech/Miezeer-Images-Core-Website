@@ -9,7 +9,7 @@ interface EventDetailsProps {
    event: Event;
    images: GalleryImage[];
    onBack: () => void;
-   onImageClick: (image: GalleryImage) => void;
+   onImageClick: (image: GalleryImage, list?: any[]) => void;
    subjects?: Subject[];
 }
 
@@ -28,6 +28,13 @@ export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], 
    // Reset pagination when event changes
    useEffect(() => {
       setVisibleCount(BATCH_SIZE);
+
+      // Track event view in analytics
+      if (event.id) {
+         import('../services/analyticsService').then(({ AnalyticsService }) => {
+            AnalyticsService.trackView('events', event.id);
+         });
+      }
    }, [event.id]);
 
    // Data Fetching State

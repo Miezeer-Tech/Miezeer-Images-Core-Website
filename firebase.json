@@ -53,13 +53,6 @@
                 "function": "proxyDownload"
             },
             {
-                "source": "/api/**",
-                "run": {
-                    "serviceId": "miezeer-images",
-                    "region": "us-central1"
-                }
-            },
-            {
                 "source": "/profile/**",
                 "function": "ssr"
             },

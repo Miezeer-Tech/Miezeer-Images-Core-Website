@@ -3,15 +3,15 @@ import { Subject, GalleryImage, GalleryVideo, User } from '../types';
 import { MasonryGrid } from './MasonryGrid';
 import { VideoThumbnail } from './VideoThumbnail';
 // Added missing Check icon to imports
-import { Instagram, ArrowLeft, Shield, CheckCircle, Tag, Edit, EyeOff, Info, Check, Play, Clock, FileVideo } from 'lucide-react';
+import { Instagram, ArrowLeft, Shield, CheckCircle, Tag, Edit, EyeOff, Info, Check, Play, Clock, FileVideo, Loader2 } from 'lucide-react';
 import { getOptimizedUrl } from '../services/imageOptimizer';
 
 interface SubjectProfileProps {
     subject: Subject;
     images: GalleryImage[];
     videos: GalleryVideo[];
-    onImageClick: (image: GalleryImage) => void;
-    onVideoClick: (video: GalleryVideo) => void;
+    onImageClick: (image: GalleryImage, list?: any[]) => void;
+    onVideoClick: (video: GalleryVideo, list?: any[]) => void;
     onBack?: () => void;
     onClaim?: () => void;
     onEdit?: () => void;
@@ -32,6 +32,7 @@ export const SubjectProfile: React.FC<SubjectProfileProps> = ({ subject, images,
     const [fetchedImages, setFetchedImages] = useState<GalleryImage[]>([]);
     const [fetchedVideos, setFetchedVideos] = useState<GalleryVideo[]>([]);
     const [isClipsOnly, setIsClipsOnly] = useState(false);
+    const [isMediaLoading, setIsMediaLoading] = useState(true);
 
     // Combine props images with fetched images
     const allImages = useMemo(() => {
@@ -48,38 +49,53 @@ export const SubjectProfile: React.FC<SubjectProfileProps> = ({ subject, images,
         return Array.from(map.values()) as GalleryVideo[];
     }, [videos, fetchedVideos]);
 
-    // Mixed Media list for unified grid
-    const mixedMedia = useMemo(() => {
-        return [...allImages, ...allVideos].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    }, [allImages, allVideos]);
-
     // Fetch missing subject media
     useEffect(() => {
-        // Reset state when subject changes
-        setFetchedImages([]);
-        setFetchedVideos([]);
+        let isMounted = true;
 
         const loadSubjectMedia = async () => {
-            if (subject.id) {
-                try {
-                    const { DataService } = await import('../services/dataService');
+            if (!subject.id) return;
 
-                    // Fetch Images
-                    const directImg = await DataService.getByField<GalleryImage>('images', 'subjectId', subject.id);
-                    const taggedImg = await DataService.getByField<GalleryImage>('images', 'taggedSubjects', subject.id, 'array-contains');
-                    setFetchedImages([...directImg, ...taggedImg]);
+            // Start loading
+            setIsMediaLoading(true);
+            console.log("[SubjectProfile] Discovering media for:", subject.name, "ID:", subject.id);
 
-                    // Fetch Videos
-                    const directVid = await DataService.getByField<GalleryVideo>('videos', 'subjectId', subject.id);
-                    const taggedVid = await DataService.getByField<GalleryVideo>('videos', 'taggedSubjects', subject.id, 'array-contains');
-                    setFetchedVideos([...directVid, ...taggedVid]);
+            try {
+                const { DataService } = await import('../services/dataService');
+                // Fetch Images & Videos in parallel with fallback queries for slug, name, and legacy IDs
+                const legacyId = '41fdf4c8-f60c-4897-8e24-5c1d24095d5c';
+                const [
+                    directImg, taggedImg, slugImg, nameImg, legacyImg,
+                    directVid, taggedVid, slugVid, nameVid, legacyVid
+                ] = await Promise.all([
+                    DataService.getByField<GalleryImage>('images', 'subjectId', subject.id),
+                    DataService.getByField<GalleryImage>('images', 'taggedSubjects', subject.id, 'array-contains'),
+                    subject.slug ? DataService.getByField<GalleryImage>('images', 'taggedSubjects', subject.slug, 'array-contains') : Promise.resolve([]),
+                    DataService.getByField<GalleryImage>('images', 'taggedSubjects', subject.name, 'array-contains'),
+                    DataService.getByField<GalleryImage>('images', 'taggedSubjects', legacyId, 'array-contains'),
+                    DataService.getByField<GalleryVideo>('videos', 'subjectId', subject.id),
+                    DataService.getByField<GalleryVideo>('videos', 'taggedSubjects', subject.id, 'array-contains'),
+                    subject.slug ? DataService.getByField<GalleryVideo>('videos', 'taggedSubjects', subject.slug, 'array-contains') : Promise.resolve([]),
+                    DataService.getByField<GalleryVideo>('videos', 'taggedSubjects', subject.name, 'array-contains'),
+                    DataService.getByField<GalleryVideo>('videos', 'taggedSubjects', legacyId, 'array-contains')
+                ]);
 
-                } catch (e) {
-                    console.error("Failed to load subject media", e);
+                if (isMounted) {
+                    setFetchedImages([...directImg, ...taggedImg, ...slugImg, ...nameImg, ...legacyImg]);
+                    setFetchedVideos([...directVid, ...taggedVid, ...slugVid, ...nameVid, ...legacyVid]);
+                    setIsMediaLoading(false);
                 }
+            } catch (e) {
+                console.error("Failed to load subject media", e);
+                if (isMounted) setIsMediaLoading(false);
             }
         };
+
         loadSubjectMedia();
+
+        return () => {
+            isMounted = false;
+        };
     }, [subject.id]);
 
     // Logic: Sort and Filter images based on subject.mediaConfig
@@ -102,6 +118,11 @@ export const SubjectProfile: React.FC<SubjectProfileProps> = ({ subject, images,
 
         return sorted.filter(img => !config[img.id]?.isHidden);
     }, [allImages, subject.mediaConfig, isOwner]);
+
+    // Mixed Media list for unified grid — uses displayImages (filtered) instead of allImages
+    const displayMedia = useMemo(() => {
+        return [...displayImages, ...allVideos].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    }, [displayImages, allVideos]);
 
     return (
         <div className="min-h-screen bg-background text-white relative">
@@ -213,7 +234,9 @@ export const SubjectProfile: React.FC<SubjectProfileProps> = ({ subject, images,
                     {/* Metrics Dashboard */}
                     <div className="flex flex-row md:flex-col gap-4 w-full md:w-auto mt-8 md:mt-0">
                         <div className="flex-1 md:w-40 bg-black/40 backdrop-blur-2xl border border-white/10 rounded-[2rem] p-6 flex flex-col items-center justify-center text-center shadow-2xl hover:border-primary/30 transition-colors">
-                            <span className="text-4xl font-black text-white leading-none">{displayImages.length}</span>
+                            <span className="text-4xl font-black text-white leading-none">
+                                {isMediaLoading ? '...' : displayImages.length}
+                            </span>
                             <span className="text-[10px] text-gray-500 uppercase tracking-[0.2em] font-black mt-2">Assets</span>
                         </div>
                         <button
@@ -223,7 +246,9 @@ export const SubjectProfile: React.FC<SubjectProfileProps> = ({ subject, images,
                                 : 'bg-black/40 border-white/10 text-white hover:border-[#a855f7]/30'
                                 }`}
                         >
-                            <span className="text-4xl font-black leading-none">{allVideos.length}</span>
+                            <span className="text-4xl font-black leading-none">
+                                {isMediaLoading ? '...' : allVideos.length}
+                            </span>
                             <span className="text-[10px] uppercase tracking-[0.2em] font-black mt-2">
                                 {isClipsOnly ? 'Viewing Clips' : 'Clips'}
                             </span>
@@ -264,15 +289,24 @@ export const SubjectProfile: React.FC<SubjectProfileProps> = ({ subject, images,
                     )}
 
                     {/* Mixed Masonry Grid */}
-                    <div className="pb-12">
-                        <MasonryGrid
-                            media={mixedMedia}
-                            onImageClick={onImageClick}
-                            onVideoClick={onVideoClick}
-                            subjects={subjects}
-                            isClipsOnly={isClipsOnly}
-                            contextName={isOwner ? "OWNER VIEW" : undefined}
-                        />
+                    <div className="pb-12 min-h-[400px]">
+                        {isMediaLoading ? (
+                            <div className="flex flex-col items-center justify-center py-20 opacity-50">
+                                <Loader2 className="animate-spin text-primary mb-4" size={40} />
+                                <p className="text-xs font-black uppercase tracking-widest">Discovering Media...</p>
+                            </div>
+                        ) : (
+                            <MasonryGrid
+                                media={displayMedia}
+                                onImageClick={onImageClick}
+                                onVideoClick={onVideoClick}
+                                subjects={subjects}
+                                isClipsOnly={isClipsOnly}
+                                contextName={isOwner ? "OWNER VIEW" : undefined}
+                                mediaConfig={subject.mediaConfig}
+                                isOwner={isOwner}
+                            />
+                        )}
                     </div>
 
                     {/* Videos Section */}

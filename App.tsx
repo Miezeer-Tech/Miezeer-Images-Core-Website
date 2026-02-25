@@ -9,7 +9,7 @@ import { Home } from './components/Home';
 // Lazy loaded components (code splitting for reduced initial bundle)
 const Editorial = lazy(() => import('./components/Editorial').then(m => ({ default: m.Editorial })));
 const VideoGallery = lazy(() => import('./components/VideoGallery').then(m => ({ default: m.VideoGallery })));
-const Collections = lazy(() => import('./components/Collections').then(m => ({ default: m.Collections })));
+const Collections = lazy(() => import('./components/Collections').then(m => ({ default: m.Collections }))) as any;
 const CollectionDetails = lazy(() => import('./components/CollectionDetails').then(m => ({ default: m.CollectionDetails })));
 const EventsGrid = lazy(() => import('./components/EventsGrid').then(m => ({ default: m.EventsGrid })));
 const EventDetails = lazy(() => import('./components/EventDetails').then(m => ({ default: m.EventDetails })));
@@ -42,8 +42,23 @@ import type { AnalyticsService } from './services/analyticsService';
 
 // Loading fallback for lazy components
 const LoadingFallback = () => (
-  <div className="flex items-center justify-center min-h-[200px]">
-    <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+  <div className="fixed inset-0 bg-black flex flex-col items-center justify-center z-[100]">
+    <div className="relative group">
+      {/* Animated Glow Effect */}
+      <div className="absolute -inset-8 bg-primary/20 rounded-full blur-3xl animate-pulse group-hover:bg-primary/30 transition-all duration-1000"></div>
+
+      <div className="relative w-24 h-24 rounded-2xl bg-gradient-to-br from-primary to-emerald-700 flex items-center justify-center shadow-2xl animate-bounce-subtle">
+        <span className="text-4xl font-extrabold text-white">M</span>
+      </div>
+    </div>
+    <div className="mt-8 flex flex-col items-center gap-2">
+      <h2 className="text-white text-xl font-black tracking-[0.3em] uppercase opacity-80">Miezeer</h2>
+      <div className="flex gap-1.5 mt-2">
+        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce [animation-delay:-0.3s]"></div>
+        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce [animation-delay:-0.15s]"></div>
+        <div className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce"></div>
+      </div>
+    </div>
   </div>
 );
 
@@ -211,8 +226,18 @@ const SubjectProfileWrapper = ({ subjects, images, videos, onImageClick, onVideo
       </Helmet>
       <SubjectProfile
         subject={subject}
-        images={images.filter((i: GalleryImage) => i.taggedSubjects?.includes(subject.id))}
-        videos={videos.filter((v: GalleryVideo) => v.taggedSubjects?.includes(subject.id))}
+        images={images.filter((i: GalleryImage) =>
+          i.taggedSubjects?.includes(subject.id) ||
+          (subject.slug && i.taggedSubjects?.includes(subject.slug)) ||
+          i.taggedSubjects?.includes(subject.name) ||
+          i.taggedSubjects?.includes('41fdf4c8-f60c-4897-8e24-5c1d24095d5c')
+        )}
+        videos={videos.filter((v: GalleryVideo) =>
+          v.taggedSubjects?.includes(subject.id) ||
+          (subject.slug && v.taggedSubjects?.includes(subject.slug)) ||
+          v.taggedSubjects?.includes(subject.name) ||
+          v.taggedSubjects?.includes('41fdf4c8-f60c-4897-8e24-5c1d24095d5c')
+        )}
         onImageClick={onImageClick}
         onVideoClick={onVideoClick}
         onBack={() => navigate(-1)}
@@ -451,8 +476,8 @@ export const App: React.FC = () => {
         await initializeFirebase(); // Ensure DB is ready for DataService
 
         const [imgs, vids, evts, ints, cols, subs, cats, cmps] = await Promise.all([
-          DataService.getAll<GalleryImage>('images', 60), // Limit to 60 newest images
-          DataService.getAll<GalleryVideo>('videos', 30), // Limit to 30 newest videos
+          DataService.getAll<GalleryImage>('images'), // Get all for full profile counts
+          DataService.getAll<GalleryVideo>('videos', 50), // Increased video limit
           DataService.getAll<Event>('events', 20),        // Limit to 20 newest events
           DataService.getAll<Interview>('interviews', 20),// Limit to 20 newest interviews
           DataService.getAll<Collection>('collections', 20), // Limit to 20 newest collections
@@ -467,7 +492,11 @@ export const App: React.FC = () => {
         // ... mapping logic ...
         const syncedEvents = evts.map(e => ({ ...e, slug: e.slug || generateSlug(e.title), imageCount: e.imageCount || imgs.filter(i => i.eventId === e.id).length }));
         const syncedInterviews = ints.map(i => ({ ...i, slug: i.slug || generateSlug(i.title), videoCount: vids.filter(v => v.eventId === i.id).length }));
-        const syncedCollections = cols.map(c => ({ ...c, count: imgs.filter(i => i.collectionId === c.id).length }));
+        const syncedCollections = cols.map(c => {
+          const collectionImages = imgs.filter(i => i.collectionId === c.id);
+          console.log(`[Collection Sync] "${c.title}": found ${collectionImages.length} images with collectionId=${c.id}`);
+          return { ...c, count: collectionImages.length };
+        });
 
         setImages(imgs);
         setVideos(vids);
@@ -542,22 +571,42 @@ export const App: React.FC = () => {
       case 'admin': navigate('/admin'); break;
       case 'booking': navigate('/booking'); break;
       case 'licensing': navigate('/licensing'); break;
+      case 'sitemap': window.open('/sitemap.xml', '_blank'); break;
+      case 'terms': case 'privacy': case 'cookies': navigate('/licensing'); break; // Fallback for now
       default: navigate('/'); break;
     }
   };
 
-  const handleOpenLightbox = (image: GalleryImage | null, list: GalleryImage[] = []) => {
+  const handleOpenLightbox = (image: GalleryImage | null, list: any[] = []) => {
     if (image) {
-      setLightboxContextList(list.length > 0 ? list : images);
       setLightboxContextList(list.length > 0 ? list : images);
       import('./services/analyticsService').then(({ AnalyticsService }) => {
         AnalyticsService.trackView('images', image.id);
       });
 
-      // Ad Logic
-      const activeCampaigns = campaigns.filter(c => c.status === 'Active');
+      // Ad Logic: Filter by Status, Targeting, and Exclusions
+      const activeCampaigns = campaigns.filter(c => {
+        if (c.status !== 'Active') return false;
+
+        // Context check
+        const isSiteTarget = c.placementContext === 'Site';
+        const isEventMatch = (c.placementContext === 'Event' || !c.placementContext) && image.eventId === c.placementId;
+        const isCollectionMatch = c.placementContext === 'Collection' && image.collectionId === c.placementId;
+        const isImageMatch = c.placementContext === 'Image' && image.id === c.placementId;
+
+        if (!isSiteTarget && !isEventMatch && !isCollectionMatch && !isImageMatch) return false;
+
+        // Exclusion check
+        if (c.excludedIds) {
+          if (c.excludedIds.includes(image.id)) return false;
+          if (image.eventId && c.excludedIds.includes(image.eventId)) return false;
+          if (image.collectionId && c.excludedIds.includes(image.collectionId)) return false;
+        }
+
+        return true;
+      });
+
       if (activeCampaigns.length > 0) {
-        // Simple random selection (could be weighted)
         const randomAd = activeCampaigns[Math.floor(Math.random() * activeCampaigns.length)];
         setAdCampaign(randomAd);
       } else {
@@ -568,20 +617,42 @@ export const App: React.FC = () => {
     setSelectedVideo(null);
   };
 
-  const handleOpenVideo = (video: GalleryVideo) => {
-    import('./services/analyticsService').then(({ AnalyticsService }) => {
-      AnalyticsService.trackView('videos', video.id);
-    });
+  const handleOpenVideo = (video: GalleryVideo | null, list: any[] = []) => {
+    if (video) {
+      setLightboxContextList(list.length > 0 ? list : videos);
+      import('./services/analyticsService').then(({ AnalyticsService }) => {
+        AnalyticsService.trackView('videos', video.id);
+      });
 
-    // Ad Logic
-    const activeCampaigns = campaigns.filter(c => c.status === 'Active');
-    if (activeCampaigns.length > 0) {
-      const randomAd = activeCampaigns[Math.floor(Math.random() * activeCampaigns.length)];
-      setAdCampaign(randomAd);
-    } else {
-      setAdCampaign(undefined);
+      // Ad Logic: Filter by Status, Targeting, and Exclusions
+      const activeCampaigns = campaigns.filter(c => {
+        if (c.status !== 'Active') return false;
+
+        // Context check
+        const isSiteTarget = c.placementContext === 'Site';
+        const isEventMatch = (c.placementContext === 'Event' || !c.placementContext) && video.eventId === c.placementId;
+        const isCollectionMatch = c.placementContext === 'Collection' && video.collectionId === c.placementId;
+        const isImageMatch = c.placementContext === 'Image' && video.id === c.placementId;
+
+        if (!isSiteTarget && !isEventMatch && !isCollectionMatch && !isImageMatch) return false;
+
+        // Exclusion check
+        if (c.excludedIds) {
+          if (c.excludedIds.includes(video.id)) return false;
+          if (video.eventId && c.excludedIds.includes(video.eventId)) return false;
+          if (video.collectionId && c.excludedIds.includes(video.collectionId)) return false;
+        }
+
+        return true;
+      });
+
+      if (activeCampaigns.length > 0) {
+        const randomAd = activeCampaigns[Math.floor(Math.random() * activeCampaigns.length)];
+        setAdCampaign(randomAd);
+      } else {
+        setAdCampaign(undefined);
+      }
     }
-
     setSelectedVideo(video);
     setSelectedImage(null);
   };
@@ -888,7 +959,7 @@ export const App: React.FC = () => {
               <VideoGallery onVideoClick={handleOpenVideo} categories={categories} />
             } />
             <Route path="/collections" element={
-              <Collections collections={collections} onCollectionClick={(c) => handleNavigation('collection-details', c)} />
+              <Collections collections={collections} images={images} onCollectionClick={(c) => handleNavigation('collection-details', c)} />
             } />
             <Route path="/collections/:id" element={
               <CollectionDetailsWrapper collections={collections} images={images} onImageClick={(img) => handleOpenLightbox(img)} subjects={subjects} navigate={navigate} isDataLoaded={isDataLoaded} />
@@ -1021,27 +1092,47 @@ export const App: React.FC = () => {
         onLicenseClick={(item) => { setCheckoutItem(item); setIsCheckoutOpen(true); }}
         onRelatedClick={(img) => handleOpenLightbox(img, images)}
         onNext={() => {
-          const idx = lightboxContextList.findIndex(i => i.id === selectedImage?.id);
+          const currentId = selectedImage?.id || selectedVideo?.id;
+          const idx = lightboxContextList.findIndex(i => i.id === currentId);
           if (idx !== -1 && idx < lightboxContextList.length - 1) {
             const next = lightboxContextList[idx + 1];
-            setSelectedImage(next);
-            import('./services/analyticsService').then(({ AnalyticsService }) => {
-              AnalyticsService.trackView('images', next.id);
-            });
+            if ('duration' in next) {
+              setSelectedVideo(next as any);
+              setSelectedImage(null);
+              import('./services/analyticsService').then(({ AnalyticsService }) => {
+                AnalyticsService.trackView('videos', next.id);
+              });
+            } else {
+              setSelectedImage(next as any);
+              setSelectedVideo(null);
+              import('./services/analyticsService').then(({ AnalyticsService }) => {
+                AnalyticsService.trackView('images', next.id);
+              });
+            }
           }
         }}
         onPrev={() => {
-          const idx = lightboxContextList.findIndex(i => i.id === selectedImage?.id);
+          const currentId = selectedImage?.id || selectedVideo?.id;
+          const idx = lightboxContextList.findIndex(i => i.id === currentId);
           if (idx > 0) {
             const prev = lightboxContextList[idx - 1];
-            setSelectedImage(prev);
-            import('./services/analyticsService').then(({ AnalyticsService }) => {
-              AnalyticsService.trackView('images', prev.id);
-            });
+            if ('duration' in prev) {
+              setSelectedVideo(prev as any);
+              setSelectedImage(null);
+              import('./services/analyticsService').then(({ AnalyticsService }) => {
+                AnalyticsService.trackView('videos', prev.id);
+              });
+            } else {
+              setSelectedImage(prev as any);
+              setSelectedVideo(null);
+              import('./services/analyticsService').then(({ AnalyticsService }) => {
+                AnalyticsService.trackView('images', prev.id);
+              });
+            }
           }
         }}
-        hasNext={selectedImage ? lightboxContextList.findIndex(i => i.id === selectedImage.id) < lightboxContextList.length - 1 : false}
-        hasPrev={selectedImage ? lightboxContextList.findIndex(i => i.id === selectedImage.id) > 0 : false}
+        hasNext={(selectedImage || selectedVideo) ? lightboxContextList.findIndex(i => i.id === (selectedImage?.id || selectedVideo?.id)) < lightboxContextList.length - 1 : false}
+        hasPrev={(selectedImage || selectedVideo) ? lightboxContextList.findIndex(i => i.id === (selectedImage?.id || selectedVideo?.id)) > 0 : false}
       />
 
       <GeneratorModal isOpen={isGeneratorOpen} onClose={() => setIsGeneratorOpen(false)} onGenerate={handleGenerateImage} />

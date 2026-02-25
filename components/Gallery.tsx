@@ -6,7 +6,7 @@ import { Image as ImageIcon } from 'lucide-react';
 
 interface GalleryProps {
   images: GalleryImage[];
-  onImageClick: (image: GalleryImage) => void;
+  onImageClick: (image: GalleryImage, list?: any[]) => void;
   onSave: (e: React.MouseEvent, image: GalleryImage) => void;
   onSubjectClick?: (subject: Subject) => void;
   savedIds: Set<string>;

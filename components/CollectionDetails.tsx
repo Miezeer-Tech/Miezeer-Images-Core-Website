@@ -7,7 +7,7 @@ interface CollectionDetailsProps {
   collection: Collection;
   images: GalleryImage[];
   onBack: () => void;
-  onImageClick: (image: GalleryImage) => void;
+  onImageClick: (image: GalleryImage, list?: any[]) => void;
   subjects?: Subject[];
 }
 

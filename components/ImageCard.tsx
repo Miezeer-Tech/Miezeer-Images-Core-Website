@@ -1,18 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { GalleryImage, GalleryVideo, Subject } from '../types';
-import { Maximize2, Heart, ImageOff, Loader2, User, Play, Clock } from 'lucide-react';
+import { Maximize2, Heart, ImageOff, Loader2, User, Play, Clock, EyeOff } from 'lucide-react';
 import { getOptimizedUrl } from '../services/imageOptimizer';
 
 interface ImageCardProps {
   item: GalleryImage | GalleryVideo;
   isSaved?: boolean;
-  onClick: (image: GalleryImage) => void;
-  onVideoClick?: (video: GalleryVideo) => void;
+  onClick: (image: GalleryImage, list?: any[]) => void;
+  onVideoClick?: (video: GalleryVideo, list?: any[]) => void;
   onSave?: (e: React.MouseEvent, image: GalleryImage) => void;
   onSubjectClick?: (subject: Subject) => void;
   subjects?: Subject[];
   contextName?: string;
   isClipsOnly?: boolean;
+  isHidden?: boolean;
 }
 
 export const ImageCard: React.FC<ImageCardProps> = ({
@@ -24,7 +25,8 @@ export const ImageCard: React.FC<ImageCardProps> = ({
   onSubjectClick,
   subjects = [],
   contextName,
-  isClipsOnly = false
+  isClipsOnly = false,
+  isHidden = false
 }) => {
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
@@ -123,6 +125,14 @@ export const ImageCard: React.FC<ImageCardProps> = ({
             <div className="absolute inset-0 watermark-pattern mix-blend-overlay"></div>
           </div>
         )}
+
+        {/* Hidden Image Badge — visible only to profile owners */}
+        {isHidden && (
+          <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5 bg-yellow-500/80 backdrop-blur-md text-black px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shadow-lg">
+            <EyeOff size={12} />
+            <span>Hidden</span>
+          </div>
+        )}
       </div>
 
       {/* Content Overlay - Slides up on hover */}
@@ -169,9 +179,11 @@ export const ImageCard: React.FC<ImageCardProps> = ({
             <p className="text-gray-300 text-[10px] font-bold uppercase tracking-wider">
               {contextName || item.category || 'Editorial'}
             </p>
-            <span className="text-[10px] font-black text-primary bg-primary/10 px-2 py-0.5 rounded border border-primary/20 backdrop-blur-md">
-              {displayPrice} CR
-            </span>
+            {!item.eventId && (
+              <span className="text-[10px] font-black text-primary bg-primary/10 px-2 py-0.5 rounded border border-primary/20 backdrop-blur-md">
+                {displayPrice} CR
+              </span>
+            )}
           </div>
         </div>
       </div>

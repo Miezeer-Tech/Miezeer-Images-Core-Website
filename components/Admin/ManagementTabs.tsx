@@ -1,11 +1,10 @@
-
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Event, Interview, GalleryImage, GalleryVideo, Subject, ProfileClaim, User } from '../../types';
-import { Search, Plus, Edit2, Trash2, X, Save, Upload, Link as LinkIcon, Loader2, CheckCircle, XCircle, ShieldCheck, User as UserIcon, Calendar, Video, ArrowLeft, FileVideo, ShieldAlert, Database } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, X, Save, Upload, Link as LinkIcon, Loader2, CheckCircle, XCircle, ShieldCheck, User as UserIcon, Calendar, Video, ArrowLeft, FileVideo, ShieldAlert, Database, Tag } from 'lucide-react';
 import { DataService } from '../../services/dataService';
-import { uploadToFirebase } from '../../services/firebase';
+import { getDb, uploadToFirebase } from '../../services/firebase';
 import { compressImage } from '../../services/imageCompression';
-
+import { doc, updateDoc, increment } from 'firebase/firestore';
 interface ManagementTabsProps {
     tab: 'image-events' | 'interview-events' | 'profiles' | 'users' | 'claims';
     data: {
@@ -43,6 +42,10 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
     const [isBulkUploading, setIsBulkUploading] = useState(false);
     const [bulkUploadProgress, setBulkUploadProgress] = useState('');
     const bulkInputRef = useRef<HTMLInputElement>(null);
+    const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
+    const [isBulkTagModalOpen, setIsBulkTagModalOpen] = useState(false);
+    const [bulkTagSubjectId, setBulkTagSubjectId] = useState('');
+    const [isBulkTagging, setIsBulkTagging] = useState(false);
 
     // --- Asset Editing State ---
     const [editingAsset, setEditingAsset] = useState<any | null>(null);
@@ -288,17 +291,23 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
             // Update local state
             if (tab === 'image-events') {
                 setters.setImages([...newItems, ...data.images]);
-                const currentCount = (managedItem as Event).imageCount || 0;
-                const newCount = currentCount + successCount;
+                const newCount = ((managedItem as Event).imageCount || 0) + successCount;
                 setManagedItem({ ...(managedItem as Event), imageCount: newCount });
-                await DataService.update('events', managedItem.id, { imageCount: newCount });
+
+                const db = getDb();
+                if (db) {
+                    await updateDoc(doc(db, 'events', managedItem.id), { imageCount: increment(successCount) });
+                }
                 setters.setEvents(data.events.map(e => e.id === managedItem.id ? { ...e, imageCount: newCount } : e));
             } else {
                 setters.setVideos([...newItems, ...data.videos]);
-                const currentCount = (managedItem as Interview).videoCount || 0;
-                const newCount = currentCount + successCount;
+                const newCount = ((managedItem as Interview).videoCount || 0) + successCount;
                 setManagedItem({ ...(managedItem as Interview), videoCount: newCount });
-                await DataService.update('interviews', managedItem.id, { videoCount: newCount });
+
+                const db = getDb();
+                if (db) {
+                    await updateDoc(doc(db, 'interviews', managedItem.id), { videoCount: increment(successCount) });
+                }
                 setters.setInterviews(data.interviews.map(i => i.id === managedItem.id ? { ...i, videoCount: newCount } : i));
             }
 
@@ -324,21 +333,27 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
 
             // Update Event Count
             if (managedItem) {
-                const currentCount = (managedItem as Event).imageCount || 0;
-                const newCount = Math.max(0, currentCount - 1);
+                const newCount = Math.max(0, ((managedItem as Event).imageCount || 0) - 1);
                 setManagedItem({ ...(managedItem as Event), imageCount: newCount });
                 setters.setEvents(data.events.map(e => e.id === managedItem.id ? { ...e, imageCount: newCount } : e));
-                await DataService.update('events', managedItem.id, { imageCount: newCount });
+
+                const db = getDb();
+                if (db) {
+                    await updateDoc(doc(db, 'events', managedItem.id), { imageCount: increment(-1) });
+                }
             }
         } else {
             setters.setVideos(data.videos.filter(vid => vid.id !== itemId));
             // Update Interview Count
             if (managedItem) {
-                const currentCount = (managedItem as Interview).videoCount || 0;
-                const newCount = Math.max(0, currentCount - 1);
+                const newCount = Math.max(0, ((managedItem as Interview).videoCount || 0) - 1);
                 setManagedItem({ ...(managedItem as Interview), videoCount: newCount });
                 setters.setInterviews(data.interviews.map(i => i.id === managedItem.id ? { ...i, videoCount: newCount } : i));
-                await DataService.update('interviews', managedItem.id, { videoCount: newCount });
+
+                const db = getDb();
+                if (db) {
+                    await updateDoc(doc(db, 'interviews', managedItem.id), { videoCount: increment(-1) });
+                }
             }
         }
     };
@@ -393,6 +408,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                 slug: subjectName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''),
                 bio: '',
                 avatar: '',
+                coverImage: '',
                 socials: { instagram: '', twitter: '', linkedin: '' }
             };
 
@@ -410,10 +426,105 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
 
                 setSubjectSearch('');
                 alert(`Created and tagged new subject: ${subjectName}`);
+                return typedCreated; // Return the created subject
             }
         } catch (error) {
             console.error("Failed to create subject", error);
             alert("Failed to create subject.");
+        }
+        return null;
+    };
+
+    const toggleItemSelection = (id: string) => {
+        setSelectedItemIds(prev => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    };
+
+    const handleBulkTag = async () => {
+        if (selectedItemIds.size === 0) return;
+
+        setIsBulkTagging(true);
+        try {
+            let targetSubjectId = bulkTagSubjectId;
+
+            // 1. Create new subject if needed (subjectSearch contains the name)
+            if (!targetSubjectId && subjectSearch.trim()) {
+                const subjectName = subjectSearch.trim();
+                const newSubject = {
+                    name: subjectName,
+                    role: 'Subject',
+                    status: 'Active',
+                    isClaimed: false,
+                    slug: subjectName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''),
+                    bio: '',
+                    avatar: '',
+                    coverImage: '',
+                    socials: { instagram: '', twitter: '', linkedin: '' }
+                };
+
+                const created = await DataService.create('subjects', newSubject);
+                if (created) {
+                    const typedCreated = created as Subject;
+                    setters.setSubjects(prev => [typedCreated, ...prev]);
+                    targetSubjectId = typedCreated.id;
+                }
+            }
+
+            if (!targetSubjectId) {
+                alert("Please select or create a person to tag.");
+                setIsBulkTagging(false);
+                return;
+            }
+
+            // 2. Perform bulk update
+            const resource = tab === 'image-events' ? 'images' : 'videos';
+            const updates = Array.from(selectedItemIds).map(async (id) => {
+                const item = (tab === 'image-events' ? data.images : data.videos).find(i => i.id === id);
+                if (!item) return;
+
+                const currentTags = item.taggedSubjects || [];
+                if (currentTags.includes(targetSubjectId!)) return;
+
+                return DataService.update(resource, id, {
+                    taggedSubjects: [...currentTags, targetSubjectId!]
+                });
+            });
+
+            await Promise.all(updates);
+
+            // 3. Update local state
+            if (tab === 'image-events') {
+                const updated = data.images.map(img =>
+                    selectedItemIds.has(img.id)
+                        ? { ...img, taggedSubjects: Array.from(new Set([...(img.taggedSubjects || []), targetSubjectId!])) }
+                        : img
+                );
+                setters.setImages(updated);
+            } else {
+                const updated = data.videos.map(vid =>
+                    selectedItemIds.has(vid.id)
+                        ? { ...vid, taggedSubjects: Array.from(new Set([...(vid.taggedSubjects || []), targetSubjectId!])) }
+                        : vid
+                );
+                setters.setVideos(updated);
+            }
+
+            // 4. Cleanup
+            setSelectedItemIds(new Set());
+            setIsBulkTagModalOpen(false);
+            setBulkTagSubjectId('');
+            setSubjectSearch('');
+            alert(`Tagged ${selectedItemIds.size} assets successfully.`);
+
+        } catch (error) {
+            console.error("Bulk tag failed", error);
+            alert("Bulk tag failed. Please try again.");
+        } finally {
+            setIsBulkTagging(false);
         }
     };
 
@@ -440,13 +551,41 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
         return (
             <div className="space-y-6 animate-fade-in">
                 <div className="flex items-center gap-4 border-b border-white/10 pb-6">
-                    <button onClick={() => setManagedItem(null)} className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors">
+                    <button
+                        onClick={() => {
+                            setManagedItem(null);
+                            setSelectedItemIds(new Set());
+                        }}
+                        className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
+                    >
                         <ArrowLeft size={24} />
                     </button>
-                    <div>
+                    <div className="flex-1">
                         <h2 className="text-2xl font-bold text-white">Manage Content</h2>
                         <p className="text-gray-400 text-sm">{managedItem.title} ({associatedItems.length} items)</p>
                     </div>
+                    {selectedItemIds.size > 0 && (
+                        <div className="flex items-center gap-3 animate-slide-in">
+                            <span className="text-sm font-bold text-primary bg-primary/10 px-3 py-1.5 rounded-full border border-primary/20">{selectedItemIds.size} Selected</span>
+                            <button
+                                onClick={() => {
+                                    setBulkTagSubjectId('');
+                                    setSubjectSearch('');
+                                    setIsBulkTagModalOpen(true);
+                                }}
+                                className="flex items-center gap-2 px-4 py-2 bg-primary text-black font-bold rounded-xl hover:bg-green-500 transition-colors shadow-lg shadow-primary/20"
+                            >
+                                <Tag size={18} /> Bulk Tag
+                            </button>
+                            <button
+                                onClick={() => setSelectedItemIds(new Set())}
+                                className="p-2 text-gray-400 hover:text-white transition-colors"
+                                title="Clear Selection"
+                            >
+                                <XCircle size={24} />
+                            </button>
+                        </div>
+                    )}
                 </div>
 
                 {isBulkUploading ? (
@@ -469,6 +608,18 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                 <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
                     {associatedItems.map((item: any) => (
                         <div key={item.id} className="group relative aspect-square bg-surface border border-white/10 rounded-xl overflow-hidden">
+                            {/* Selection Checkbox */}
+                            <div
+                                className={`absolute top-2 left-2 z-30 transition-opacity ${selectedItemIds.has(item.id) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                <input
+                                    type="checkbox"
+                                    className="w-5 h-5 rounded-lg border-2 border-white/20 bg-black/60 text-primary focus:ring-primary cursor-pointer"
+                                    checked={selectedItemIds.has(item.id)}
+                                    onChange={() => toggleItemSelection(item.id)}
+                                />
+                            </div>
                             {tab === 'image-events' ? (
                                 <img src={item.optimizedUrl || item.url} alt={item.title} className="w-full h-full object-cover" />
                             ) : (
@@ -496,6 +647,105 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                         </div>
                     ))}
                 </div>
+
+                {/* Bulk Tag Modal */}
+                {isBulkTagModalOpen && (
+                    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">
+                        <div className="bg-surface border border-white/10 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl animate-slide-up">
+                            <div className="p-6 border-b border-white/10 flex justify-between items-center bg-white/5">
+                                <h3 className="font-bold text-lg text-white flex items-center gap-2">
+                                    <Tag className="text-primary" size={20} />
+                                    Bulk Tag {selectedItemIds.size} Assets
+                                </h3>
+                                <button onClick={() => setIsBulkTagModalOpen(false)} className="text-gray-400 hover:text-white"><X size={20} /></button>
+                            </div>
+                            <div className="p-6 space-y-6">
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-3 text-gray-400">Which person is in these photos?</label>
+
+                                    <div className="space-y-4">
+                                        {/* Existing Subject Search/Select */}
+                                        <div className="relative">
+                                            <Search className="absolute left-3 top-3 text-gray-500" size={18} />
+                                            <input
+                                                type="text"
+                                                placeholder="Search or type new name..."
+                                                className="w-full bg-black/40 border border-white/10 rounded-xl py-3 pl-10 pr-3 text-white focus:border-primary outline-none text-base"
+                                                value={subjectSearch}
+                                                onChange={(e) => {
+                                                    setSubjectSearch(e.target.value);
+                                                    setBulkTagSubjectId(''); // Clear selection if typing
+                                                }}
+                                            />
+                                        </div>
+
+                                        <div className="border border-white/10 rounded-xl max-h-48 overflow-y-auto bg-black/20 custom-scrollbar divide-y divide-white/5">
+                                            {/* Create New Option */}
+                                            {subjectSearch.trim() && !data.subjects.some(s => s.name.toLowerCase() === subjectSearch.toLowerCase().trim()) && (
+                                                <div
+                                                    onClick={handleBulkTag}
+                                                    className="flex items-center gap-3 p-4 hover:bg-primary/10 cursor-pointer transition-colors group"
+                                                >
+                                                    <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-black transition-all">
+                                                        <Plus size={20} />
+                                                    </div>
+                                                    <div className="text-left">
+                                                        <p className="font-bold text-white text-sm">Create New: "{subjectSearch.trim()}"</p>
+                                                        <p className="text-gray-500 text-xs">Add person to system and tag</p>
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {/* Filtered List */}
+                                            {data.subjects
+                                                .filter(s => s.name.toLowerCase().includes(subjectSearch.toLowerCase()))
+                                                .map(subject => (
+                                                    <div
+                                                        key={subject.id}
+                                                        onClick={() => {
+                                                            setBulkTagSubjectId(subject.id);
+                                                            setSubjectSearch(subject.name);
+                                                        }}
+                                                        className={`flex items-center gap-3 p-3 hover:bg-white/5 cursor-pointer transition-colors ${bulkTagSubjectId === subject.id ? 'bg-primary/20' : ''}`}
+                                                    >
+                                                        {subject.avatar ? (
+                                                            <img src={subject.avatar} className="w-10 h-10 rounded-full object-cover border border-white/10" />
+                                                        ) : (
+                                                            <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center text-gray-500">
+                                                                <UserIcon size={20} />
+                                                            </div>
+                                                        )}
+                                                        <div className="text-left">
+                                                            <p className={`font-bold text-sm ${bulkTagSubjectId === subject.id ? 'text-primary' : 'text-white'}`}>{subject.name}</p>
+                                                            <p className="text-gray-500 text-xs">{subject.role || 'Subject'}</p>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="flex gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsBulkTagModalOpen(false)}
+                                        className="flex-1 py-3 rounded-xl font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-colors"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        onClick={handleBulkTag}
+                                        disabled={isBulkTagging || (!bulkTagSubjectId && !subjectSearch.trim())}
+                                        className="flex-[1.5] bg-primary hover:bg-green-500 text-black font-bold py-3 rounded-xl transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-2 disabled:opacity-50"
+                                    >
+                                        {isBulkTagging ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle size={18} />}
+                                        {isBulkTagging ? 'Tagging...' : 'Perfect, Tag Assets'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {editingAsset && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Share2, Filter, Play, Clock, Download, Calendar, Film } from 'lucide-react';
 import { Interview, GalleryVideo } from '../types';
 import { VideoThumbnail, isVideoUrl } from './VideoThumbnail';
@@ -14,6 +14,14 @@ interface InterviewDetailsProps {
 
 export const InterviewDetails: React.FC<InterviewDetailsProps> = ({ interview, videos, onBack, onVideoClick }) => {
     const [heroError, setHeroError] = useState(false);
+
+    useEffect(() => {
+        if (interview.id) {
+            import('../services/analyticsService').then(({ AnalyticsService }) => {
+                AnalyticsService.trackView('interviews', interview.id);
+            });
+        }
+    }, [interview.id]);
 
     return (
         <div className="w-full animate-fade-in">

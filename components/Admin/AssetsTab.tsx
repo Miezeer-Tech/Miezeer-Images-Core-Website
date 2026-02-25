@@ -2,9 +2,11 @@
 import React, { useState, useRef, useMemo } from 'react';
 import { GalleryImage, GalleryVideo, Subject, Collection, Event, Category, Interview } from '../../types';
 import { Search, Plus, Edit2, Trash2, X, Save, Image as ImageIcon, Upload, Link as LinkIcon, FileVideo, User, Loader2, Layers, Calendar, Zap, AlertTriangle, CheckCircle, LayoutList, Grid, Tag, Files } from 'lucide-react';
-import { uploadToFirebase } from '../../services/firebase';
+import { getDb, uploadToFirebase } from '../../services/firebase';
 import { DataService } from '../../services/dataService';
 import { compressImage } from '../../services/imageCompression';
+import { doc, updateDoc, increment } from 'firebase/firestore';
+
 
 interface AssetsTabProps {
     images: GalleryImage[];
@@ -33,6 +35,9 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
 
+    // Selection state for bulk actions
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+
     // State for subject filtering inside the modal
     const [subjectSearch, setSubjectSearch] = useState('');
 
@@ -49,6 +54,37 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
         collectionId: '',
         eventId: ''
     });
+
+    // --- Count Management Helpers ---
+    const updateTargetCount = async (targetId: string, amount: number) => {
+        const db = getDb();
+        if (!db || !targetId) return;
+
+        // Determine if target is Event, Interview, or Collection
+        let collectionName = '';
+        let fieldName = 'imageCount';
+
+        if (events.some(e => e.id === targetId)) {
+            collectionName = 'events';
+            fieldName = 'imageCount';
+        } else if (interviews.some(i => i.id === targetId)) {
+            collectionName = 'interviews';
+            fieldName = 'videoCount';
+        } else if (collections.some(c => c.id === targetId)) {
+            collectionName = 'collections';
+            fieldName = 'count';
+        }
+
+        if (collectionName) {
+            try {
+                const ref = doc(db, collectionName, targetId);
+                await updateDoc(ref, { [fieldName]: increment(amount) });
+                console.log(`[Sync] Updated ${collectionName}/${targetId} ${fieldName} by ${amount}`);
+            } catch (err) {
+                console.error(`[Sync] Failed to update count for ${targetId}`, err);
+            }
+        }
+    };
 
     const resetForm = () => {
         setFormData({
@@ -210,6 +246,20 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                     } else {
                         setImages([created as GalleryImage, ...images]);
                     }
+                    // NEW: Increment new association
+                    const newTargetId = payload.eventId || payload.collectionId;
+                    if (newTargetId) await updateTargetCount(newTargetId, 1);
+                }
+            }
+
+            // Handle association changes during edit
+            if (editingId) {
+                const oldTargetId = (formData as any).eventId || (formData as any).collectionId;
+                const newTargetId = payload.eventId || payload.collectionId;
+
+                if (oldTargetId !== newTargetId) {
+                    if (oldTargetId) await updateTargetCount(oldTargetId, -1);
+                    if (newTargetId) await updateTargetCount(newTargetId, 1);
                 }
             }
             setIsModalOpen(false);
@@ -268,10 +318,13 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
 
                 const collectionName = isVideo ? 'videos' : 'images';
                 const created = await DataService.create(collectionName, payload);
-
                 if (created) {
                     if (isVideo) newVideos.push(created as GalleryVideo);
                     else newImages.push(created as GalleryImage);
+
+                    // NEW: Increment new association for each bulk item
+                    const newTargetId = payload.eventId || payload.collectionId;
+                    if (newTargetId) await updateTargetCount(newTargetId, 1);
                 }
                 success++;
             } catch (err) {
@@ -286,6 +339,53 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
         alert(`Successfully uploaded ${success} assets.`);
     };
 
+    const toggleSelect = (id: string) => {
+        setSelectedIds(prev => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    };
+
+    const handleBulkDelete = async () => {
+        if (selectedIds.size === 0) return;
+        if (!window.confirm(`Are you sure you want to delete ${selectedIds.size} assets? This cannot be undone.`)) return;
+
+        setIsUploading(true);
+        setUploadStatus(`Deleting ${selectedIds.size} items...`);
+
+        try {
+            const collectionName = assetType === 'video' ? 'videos' : 'images';
+            const idsToDelete = Array.from(selectedIds);
+
+            // Delete one by one (or use batch if DataService supported it)
+            for (const id of idsToDelete) {
+                await DataService.delete(collectionName, id);
+
+                // Update local counts
+                const item = (assetType === 'video' ? videos : images).find(i => i.id === id);
+                const targetId = item?.eventId || item?.collectionId;
+                if (targetId) await updateTargetCount(targetId, -1);
+            }
+
+            // Update local state
+            if (assetType === 'video') {
+                setVideos(prev => prev.filter(v => !selectedIds.has(v.id)));
+            } else {
+                setImages(prev => prev.filter(img => !selectedIds.has(img.id)));
+            }
+
+            setSelectedIds(new Set());
+            alert(`Deleted ${idsToDelete.length} assets.`);
+        } catch (err) {
+            console.error(err);
+            alert("Bulk delete partially failed. Please check your data.");
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
     const handleDelete = async (e: React.MouseEvent, id: string) => {
         // Just stop propagation to prevent bubbling to the image container
         e.stopPropagation();
@@ -298,9 +398,16 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
             await DataService.delete(collectionName, id);
 
             // Optimistic update
+            // Optimistic update
             if (assetType === 'video') {
+                const vid = videos.find(v => v.id === id);
+                const targetId = vid?.eventId || vid?.collectionId;
+                if (targetId) await updateTargetCount(targetId, -1);
                 setVideos(prev => prev.filter(v => v.id !== id));
             } else {
+                const img = images.find(i => i.id === id);
+                const targetId = img?.eventId || img?.collectionId;
+                if (targetId) await updateTargetCount(targetId, -1);
                 setImages(prev => prev.filter(i => i.id !== id));
             }
         } catch (e) {
@@ -355,7 +462,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                                 placeholder={`Search ${assetType}s...`}
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                className="w-full bg-surface border border-white/10 rounded-xl pl-10 pr-4 py-2 text-white focus:outline-none focus:border-primary"
+                                className="w-full bg-surface border border-white/10 rounded-xl pl-10 pr-4 py-2 text-white focus:outline-none focus:border-primary text-base"
                             />
                         </div>
                     </div>
@@ -365,7 +472,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                         name="categoryFilter"
                         value={filter}
                         onChange={(e) => setFilter(e.target.value)}
-                        className="bg-surface border border-white/10 rounded-xl px-4 py-2 text-white outline-none"
+                        className="bg-surface border border-white/10 rounded-xl px-4 py-2 text-white outline-none text-base"
                     >
                         <option value="All">All Categories</option>
                         {categories.map(cat => (
@@ -399,11 +506,31 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                 <div className="bg-surface border border-white/5 rounded-2xl overflow-hidden">
                     <table className="w-full text-left">
                         <thead className="bg-white/5 text-gray-400 text-xs uppercase tracking-wider">
-                            <tr><th className="p-4">Preview</th><th className="p-4">Title</th><th className="p-4">Category</th><th className="p-4">Association</th><th className="p-4 text-right">Actions</th></tr>
+                            <tr>
+                                <th className="p-4 w-10">
+                                    <input
+                                        type="checkbox"
+                                        className="rounded border-white/20 bg-white/5 text-primary focus:ring-primary"
+                                        checked={selectedIds.size === filteredItems.length && filteredItems.length > 0}
+                                        onChange={(e) => {
+                                            if (e.target.checked) setSelectedIds(new Set(filteredItems.map(i => i.id)));
+                                            else setSelectedIds(new Set());
+                                        }}
+                                    />
+                                </th>
+                                <th className="p-4">Preview</th><th className="p-4">Title</th><th className="p-4">Category</th><th className="p-4">Association</th><th className="p-4 text-right">Actions</th></tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
                             {filteredItems.map((item) => (
-                                <tr key={item.id} className="hover:bg-white/5 transition-colors group">
+                                <tr key={item.id} className={`hover:bg-white/5 transition-colors group ${selectedIds.has(item.id) ? 'bg-primary/5' : ''}`}>
+                                    <td className="p-4">
+                                        <input
+                                            type="checkbox"
+                                            className="rounded border-white/20 bg-white/5 text-primary focus:ring-primary"
+                                            checked={selectedIds.has(item.id)}
+                                            onChange={() => toggleSelect(item.id)}
+                                        />
+                                    </td>
                                     <td className="p-4">
                                         <div className="w-16 h-12 rounded-lg overflow-hidden bg-black border border-white/10 relative">
                                             {assetType === 'video' ? (
@@ -438,10 +565,30 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                             key={item.id}
                             className="break-inside-avoid relative group rounded-xl overflow-hidden bg-surface border border-white/10 mb-4"
                         >
+                            {/* Selection Checkbox - Moved outside click area for isolation */}
+                            <div
+                                className={`absolute top-3 left-3 z-30 transition-opacity ${selectedIds.has(item.id) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                <input
+                                    type="checkbox"
+                                    className="w-5 h-5 rounded-lg border-2 border-white/20 bg-black/60 text-primary focus:ring-primary cursor-pointer"
+                                    checked={selectedIds.has(item.id)}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={() => toggleSelect(item.id)}
+                                />
+                            </div>
+
                             {/* Click Area for Edit */}
                             <div
-                                className="relative w-full bg-black/20 cursor-pointer"
-                                onClick={() => handleOpenModal(item)}
+                                className="relative w-full bg-black/20 cursor-pointer z-10"
+                                onClick={(e) => {
+                                    if (e.metaKey || e.ctrlKey) {
+                                        toggleSelect(item.id);
+                                    } else {
+                                        handleOpenModal(item);
+                                    }
+                                }}
                             >
                                 {assetType === 'video' ? (
                                     <div className="relative w-full aspect-video">
@@ -485,6 +632,34 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                             </div>
                         </div>
                     ))}
+                </div>
+            )}
+
+            {/* Selection Action Bar */}
+            {selectedIds.size > 0 && (
+                <div className="fixed bottom-8 left-1/2 -translate-x-1/2 bg-surface/90 backdrop-blur-xl border border-primary/30 p-4 rounded-2xl shadow-2xl z-[90] flex items-center gap-6 animate-slide-up border-b-4 border-b-primary">
+                    <div className="flex flex-col">
+                        <span className="text-primary font-bold">{selectedIds.size} assets selected</span>
+                        <span className="text-[10px] text-gray-500 uppercase font-bold tracking-widest">Bulk Actions Available</span>
+                    </div>
+
+                    <div className="h-8 w-px bg-white/10" />
+
+                    <div className="flex gap-2">
+                        <button
+                            onClick={handleBulkDelete}
+                            className="bg-red-500/20 hover:bg-red-500/40 text-red-400 font-bold px-4 py-2 rounded-xl flex items-center gap-2 transition-all border border-red-500/20 text-sm"
+                        >
+                            <Trash2 size={16} /> Delete
+                        </button>
+                    </div>
+
+                    <button
+                        onClick={() => setSelectedIds(new Set())}
+                        className="p-2 hover:bg-white/10 rounded-full text-gray-400 hover:text-white" title="Clear Selection"
+                    >
+                        <X size={20} />
+                    </button>
                 </div>
             )}
 

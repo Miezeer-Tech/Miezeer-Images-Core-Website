@@ -26,7 +26,7 @@ const generateSlug = (name) => {
 };
 
 // Proxy Download Route (v2)
-exports.proxyDownload = onRequest({ timeoutSeconds: 300, memory: "1GiB", maxInstances: 10 }, async (req, res) => {
+exports.proxyDownload = onRequest({ timeoutSeconds: 300, memory: "1GiB", maxInstances: 10, invoker: "public" }, async (req, res) => {
     const url = req.query.url;
     const filename = req.query.filename;
 

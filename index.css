@@ -45,6 +45,16 @@ body {
     background-image: url("data:image/svg+xml,%3Csvg width='300' height='300' viewBox='0 0 300 300' xmlns='http://www.w3.org/2000/svg'%3E%3Ctext x='50%25' y='50%25' font-size='28' font-weight='900' font-family='Inter, sans-serif' fill='white' fill-opacity='0.1' text-anchor='middle' transform='rotate(-30 150 150)'%3EMIEZEER%3C/text%3E%3C/svg%3E");
 }
 
+/* Prevent auto-zoom on mobile inputs */
+@media screen and (max-width: 768px) {
+
+    input,
+    select,
+    textarea {
+        font-size: 16px !important;
+    }
+}
+
 /* Gradient text */
 .gradient-text {
     background: linear-gradient(135deg, #00d26a 0%, #00ff88 100%);

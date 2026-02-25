@@ -62,6 +62,7 @@ export interface Campaign {
   status: 'Active' | 'Paused' | 'Draft' | 'Completed';
   placementContext: 'Site' | 'Collection' | 'Event' | 'Image';
   placementId?: string;
+  excludedIds?: string[];
   adType: 'Image' | 'Video';
   sourceType: 'Upload' | 'YouTube';
   mediaUrl: string;

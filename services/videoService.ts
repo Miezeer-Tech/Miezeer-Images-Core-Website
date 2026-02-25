@@ -28,6 +28,8 @@ export const VideoService = {
         if (!db) return [];
 
         const q = query(collection(db, 'videos'), ...constraints);
+        const interviewsSnap = await getDocs(collection(db, 'interviews'));
+        const interviewIds = new Set(interviewsSnap.docs.map(doc => doc.id));
 
         try {
             const snapshot = await getDocs(q);
@@ -35,8 +37,13 @@ export const VideoService = {
 
             snapshot.forEach((doc) => {
                 const data = doc.data() as GalleryVideo;
-                // Exclude interviews from general "All" view
+
+                // CRITICAL: Explicitly exclude videos associated with interviews
+                if (data.eventId && interviewIds.has(data.eventId)) return;
+
+                // Exclude interviews from general "All" view based on category if still present
                 if ((!category || category === 'All') && data.category === 'Interview') return;
+
                 results.push({ id: doc.id, ...data } as GalleryVideo);
             });
 

@@ -25,6 +25,7 @@ interface OverviewTabProps {
     interviews?: any[];
     campaigns?: any[];
     downloadLogs?: import('../../types').DownloadLog[];
+    trafficLogs?: any[];
     onSyncCounts?: () => void;
     isSyncing?: boolean;
 }
@@ -36,6 +37,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     interviews = [],
     campaigns = [],
     downloadLogs = [],
+    trafficLogs = [],
     onSyncCounts,
     isSyncing
 }) => {
@@ -50,6 +52,19 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
         { label: 'Total Revenue', value: formattedRevenue, change: 'Gross Sales', icon: DollarSign, color: 'text-green-400' },
         { label: 'Asset Downloads', value: stats.totalDownloads.toLocaleString(), change: 'Successful', icon: Download, color: 'text-blue-400' },
         { label: 'Active Users', value: stats.activeUsers.toLocaleString(), change: 'Registered', icon: Users, color: 'text-purple-400' },
+        {
+            label: 'Live Now',
+            value: trafficLogs.reduce((acc: Set<string>, log: any) => {
+                const fiveMinsAgo = Date.now() - (5 * 60 * 1000);
+                if (log.timestamp > fiveMinsAgo) {
+                    acc.add(log.sessionId || log.userAgent + log.language);
+                }
+                return acc;
+            }, new Set()).size.toLocaleString(),
+            change: 'Active (5m)',
+            icon: Users,
+            color: 'text-green-500'
+        },
     ];
 
     return (
@@ -170,6 +185,50 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                         Deep Asset Analysis
                     </button>
                 </div>
+
+                {/* Website Referral Traffic */}
+                <div className="bg-surface border border-white/5 rounded-2xl p-6 flex flex-col">
+                    <div className="flex items-center justify-between mb-6">
+                        <h3 className="text-xl font-bold text-white">Referral Sources</h3>
+                        <Activity size={18} className="text-purple-400" />
+                    </div>
+
+                    <div className="space-y-4 flex-1 overflow-y-auto max-h-[300px] custom-scrollbar">
+                        {(() => {
+                            const logs = (trafficLogs || []);
+                            if (logs.length === 0) return <p className="text-center text-gray-600 italic mt-12">No traffic data yet.</p>;
+
+                            const sources = logs.reduce((acc, log) => {
+                                let ref = log.referrer || 'direct';
+                                if (ref.includes('google')) ref = 'Google';
+                                else if (ref.includes('instagram')) ref = 'Instagram';
+                                else if (ref.includes('facebook')) ref = 'Facebook';
+                                else if (ref.includes('t.co') || ref.includes('twitter')) ref = 'Twitter/X';
+                                else if (ref.includes('threads.net')) ref = 'Threads';
+                                else if (ref === 'direct') ref = 'Direct/Other';
+                                else {
+                                    try { ref = new URL(ref).hostname; } catch (e) { }
+                                }
+                                acc[ref] = (acc[ref] || 0) + 1;
+                                return acc;
+                            }, {} as Record<string, number>);
+
+                            return Object.entries(sources)
+                                .sort((a, b) => (b[1] as number) - (a[1] as number))
+                                .map(([name, count]) => {
+                                    const percent = logs.length > 0 ? Math.round(((count as number) / logs.length) * 100) : 0;
+                                    return (
+                                        <div key={name} className="flex items-center justify-between p-3 bg-white/5 rounded-xl border border-white/5">
+                                            <span className="text-sm text-white font-medium">{name}</span>
+                                            <span className="text-xs font-bold text-primary">{percent}%</span>
+                                        </div>
+                                    );
+                                });
+                        })()}
+                    </div>
+
+                    <p className="text-[10px] text-gray-500 mt-6 text-center italic">Based on last {Array.isArray(trafficLogs) ? trafficLogs.length : 0} hits</p>
+                </div>
             </div>
 
             {/* Campaign Performance Analytics */}
@@ -232,90 +291,85 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 </div>
             </div>
 
-            {/* Recent Download Activity - Last 4 Days */}
+            {/* Full Download History Table */}
             <div className="bg-surface border border-white/5 rounded-2xl overflow-hidden shadow-2xl">
                 <div className="p-6 border-b border-white/5 flex items-center justify-between bg-white/5">
                     <div>
                         <h3 className="text-lg font-bold text-white flex items-center gap-3">
                             <Activity size={18} className="text-blue-400" />
-                            Recent Activity: Last 4 Days
+                            Live Asset Usage Log
                         </h3>
-                        <p className="text-xs text-gray-500 mt-1">Every download tracked in real-time (free & paid)</p>
+                        <p className="text-xs text-gray-500 mt-1">Full transactional history of every individual download (free & paid)</p>
                     </div>
-                    <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest px-3 py-1 bg-white/5 rounded-full border border-white/10 text-gray-400">Live Log</span>
+                    <div className="flex items-center gap-4">
+                        <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest px-3 py-1 bg-white/5 rounded-full border border-white/10 text-gray-400">Total: {downloadLogs.length}</span>
+                    </div>
                 </div>
-                <div className="overflow-x-auto custom-scrollbar">
+                <div className="overflow-x-auto max-h-[600px] overflow-y-auto custom-scrollbar">
                     <table className="w-full text-left">
-                        <thead className="bg-black/20 text-gray-500 text-[10px] uppercase font-bold tracking-widest">
+                        <thead className="bg-black/20 text-gray-500 text-[10px] uppercase font-bold tracking-widest sticky top-0 z-10">
                             <tr>
-                                <th className="p-4">Asset</th>
+                                <th className="p-4">Asset Detail</th>
                                 <th className="p-4">Type</th>
-                                <th className="p-4">Download Count</th>
-                                <th className="p-4">Last Downloaded</th>
-                                <th className="p-4 text-right">Action</th>
+                                <th className="p-4">Specific Date & Time</th>
+                                <th className="p-4 text-right">Reference</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5 text-sm">
                             {(() => {
-                                const fourDaysAgo = Date.now() - (4 * 24 * 60 * 60 * 1000);
-                                const recentLogs = downloadLogs.filter(log => log.timestamp >= fourDaysAgo);
+                                const sortedLogs = [...downloadLogs]
+                                    .sort((a, b) => b.timestamp - a.timestamp)
+                                    .slice(0, 50);
 
-                                // Group by assetId
-                                const grouped = recentLogs.reduce((acc, log) => {
-                                    if (!acc[log.assetId]) {
-                                        acc[log.assetId] = { ...log, count: 0 };
-                                    }
-                                    acc[log.assetId].count += 1;
-                                    // Keep tracks of latest timestamp
-                                    if (log.timestamp > acc[log.assetId].timestamp) {
-                                        acc[log.assetId].timestamp = log.timestamp;
-                                    }
-                                    return acc;
-                                }, {} as Record<string, any>);
-
-                                const sortedGrouped = Object.values(grouped).sort((a, b) => b.timestamp - a.timestamp);
-
-                                if (sortedGrouped.length === 0) {
+                                if (sortedLogs.length === 0) {
                                     return (
                                         <tr>
-                                            <td colSpan={5} className="p-12 text-center text-gray-600 italic">
-                                                No download activity in the last 4 days.
+                                            <td colSpan={4} className="p-12 text-center text-gray-600 italic">
+                                                No download activity recorded yet.
                                             </td>
                                         </tr>
                                     );
                                 }
 
-                                return sortedGrouped.map((log) => (
-                                    <tr key={log.assetId} className="hover:bg-white/5 transition-all group">
-                                        <td className="p-4">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-12 h-12 rounded-lg bg-black/50 border border-white/10 overflow-hidden group-hover:border-primary/50 transition-colors">
-                                                    <img src={log.thumbnail} className="w-full h-full object-cover" />
+                                return sortedLogs.map((log, idx) => {
+                                    const isRecent = Date.now() - log.timestamp < 300000; // 5 mins
+                                    return (
+                                        <tr key={`${log.assetId}_${log.timestamp}_${idx}`} className="hover:bg-white/5 transition-all group">
+                                            <td className="p-4">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="relative">
+                                                        <div className="w-12 h-12 rounded-lg bg-black/50 border border-white/10 overflow-hidden group-hover:border-primary/50 transition-colors">
+                                                            <img src={log.thumbnail} className="w-full h-full object-cover" />
+                                                        </div>
+                                                        {isRecent && (
+                                                            <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-black animate-pulse shadow-lg shadow-green-500/50" />
+                                                        )}
+                                                    </div>
+                                                    <div>
+                                                        <span className="font-bold text-white block truncate max-w-[300px] group-hover:text-primary transition-colors">{log.title}</span>
+                                                        <span className="text-[10px] text-gray-500 font-mono tracking-tighter uppercase">{log.assetId}</span>
+                                                    </div>
                                                 </div>
-                                                <div>
-                                                    <span className="font-bold text-white block truncate max-w-[250px] group-hover:text-primary transition-colors">{log.title}</span>
-                                                    <span className="text-[10px] text-gray-500 font-mono tracking-tighter uppercase">{log.assetId.slice(0, 8)}</span>
+                                            </td>
+                                            <td className="p-4">
+                                                <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${log.type === 'Video' ? 'bg-purple-500/10 text-purple-400 border-purple-500/20' : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                                                    }`}>{log.type}</span>
+                                            </td>
+                                            <td className="p-4 text-gray-300 font-medium">
+                                                <div className="flex flex-col">
+                                                    <span>{new Date(log.timestamp).toLocaleDateString([], { dateStyle: 'full' })}</span>
+                                                    <span className="text-[11px] text-primary">{new Date(log.timestamp).toLocaleTimeString([], { timeStyle: 'medium' })}</span>
                                                 </div>
-                                            </div>
-                                        </td>
-                                        <td className="p-4">
-                                            <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${log.type === 'Video' ? 'bg-purple-500/10 text-purple-400 border-purple-500/20' : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                                                }`}>{log.type}</span>
-                                        </td>
-                                        <td className="p-4">
-                                            <div className="flex items-center gap-2">
-                                                <span className="font-bold text-white text-lg">{log.count}</span>
-                                                <span className="text-[10px] text-gray-500 uppercase tracking-widest font-bold">Times</span>
-                                            </div>
-                                        </td>
-                                        <td className="p-4 text-gray-400 text-xs">
-                                            {new Date(log.timestamp).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-                                        </td>
-                                        <td className="p-4 text-right">
-                                            <ArrowUpRight size={16} className="text-gray-700 group-hover:text-primary transition-all transform group-hover:translate-x-1 group-hover:-translate-y-1 ml-auto" />
-                                        </td>
-                                    </tr>
-                                ));
+                                            </td>
+                                            <td className="p-4 text-right">
+                                                <div className="flex items-center justify-end gap-2 text-gray-500 text-[10px] group-hover:text-primary transition-colors">
+                                                    <span>ENTRY_#{downloadLogs.length - idx}</span>
+                                                    <ArrowUpRight size={14} />
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                });
                             })()}
                         </tbody>
                     </table>
