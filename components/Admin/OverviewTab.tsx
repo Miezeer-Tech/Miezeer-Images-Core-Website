@@ -41,7 +41,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     onSyncCounts,
     isSyncing
 }) => {
-    const formattedRevenue = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(stats.totalRevenue);
+    const formattedRevenue = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(stats.totalRevenue || 0);
 
     // Filter and Sort Real Analytics
     const topEvents = [...events].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 5);
@@ -50,8 +50,8 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     const cards = [
         { label: 'Website Traffic', value: (stats.totalSiteViews || 0).toLocaleString(), change: 'Total Views', icon: Activity, color: 'text-primary' },
         { label: 'Total Revenue', value: formattedRevenue, change: 'Gross Sales', icon: DollarSign, color: 'text-green-400' },
-        { label: 'Asset Downloads', value: stats.totalDownloads.toLocaleString(), change: 'Successful', icon: Download, color: 'text-blue-400' },
-        { label: 'Active Users', value: stats.activeUsers.toLocaleString(), change: 'Registered', icon: Users, color: 'text-purple-400' },
+        { label: 'Asset Downloads', value: (stats.totalDownloads || 0).toLocaleString(), change: 'Successful', icon: Download, color: 'text-blue-400' },
+        { label: 'Active Users', value: (stats.activeUsers || 0).toLocaleString(), change: 'Registered', icon: Users, color: 'text-purple-400' },
         {
             label: 'Live Now',
             value: trafficLogs.reduce((acc: Set<string>, log: any) => {
@@ -266,8 +266,8 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                                     <td className="p-4">
                                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-gray-400 border border-white/10">{camp.adType}</span>
                                     </td>
-                                    <td className="p-4 font-mono text-white">{camp.impressions.toLocaleString()}</td>
-                                    <td className="p-4 font-mono text-white">{camp.clicks.toLocaleString()}</td>
+                                    <td className="p-4 font-mono text-white">{(camp.impressions || 0).toLocaleString()}</td>
+                                    <td className="p-4 font-mono text-white">{(camp.clicks || 0).toLocaleString()}</td>
                                     <td className="p-4">
                                         <span className="text-primary font-bold">
                                             {camp.impressions > 0 ? ((camp.clicks / camp.impressions) * 100).toFixed(2) : '0.00'}%

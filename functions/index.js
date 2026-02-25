@@ -157,6 +157,88 @@ function injectHeroPreload(html, settings) {
     return html.replace('</head>', `${preloadTag}\n</head>`);
 }
 
+// --- Helper: Build pre-rendered profile HTML so Google sees real content ---
+// Replaces the loading skeleton — React will re-render on hydration.
+function renderProfileSSR(subject) {
+    const name = subject.name || 'Profile';
+    const bio = subject.bio || '';
+    const avatar = subject.avatar || '';
+    const roles = Array.isArray(subject.roles) ? subject.roles : (subject.role ? [subject.role] : []);
+
+    const avatarHtml = avatar
+        ? `<img src="${avatar}" alt="${name}" style="width:120px;height:120px;border-radius:50%;object-fit:cover;border:3px solid rgba(255,255,255,0.15);" />`
+        : `<div style="width:120px;height:120px;border-radius:50%;background:#27272a;border:3px solid rgba(255,255,255,0.15);display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:900;color:#fff;">${name[0] || '?'}</div>`;
+
+    const rolesHtml = roles.length
+        ? roles.map(r => `<span style="background:rgba(0,210,106,0.1);color:#00d26a;border:1px solid rgba(0,210,106,0.3);padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;">${r}</span>`).join('')
+        : '';
+
+    return `<div style="font-family:Inter,ui-sans-serif,system-ui,sans-serif;background:#09090b;min-height:100vh;color:#fff;">
+    <div style="max-width:900px;margin:0 auto;padding:80px 24px 40px;">
+        <div style="display:flex;align-items:center;gap:32px;margin-bottom:32px;">
+            ${avatarHtml}
+            <div>
+                <h1 style="font-size:2.5rem;font-weight:900;margin:0 0 8px 0;color:#fff;">${name}</h1>
+                ${rolesHtml ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">${rolesHtml}</div>` : ''}
+                ${bio ? `<p style="color:#a1a1aa;font-size:1rem;line-height:1.6;max-width:500px;margin:0;">${bio.substring(0, 200)}${bio.length > 200 ? '...' : ''}</p>` : ''}
+            </div>
+        </div>
+        <div style="color:#52525b;font-size:0.9rem;">Loading gallery...</div>
+    </div>
+</div>`;
+}
+
+// --- Helper: Build pre-rendered event HTML so Google sees real content ---
+function renderEventSSR(event) {
+    const title = event.title || 'Event';
+    const description = event.description || '';
+    const date = event.date ? new Date(event.date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+    const coverImage = event.coverImage || '';
+
+    const coverHtml = coverImage
+        ? `<img src="${coverImage}" alt="${title}" style="width:100%;max-height:400px;object-fit:cover;border-radius:12px;margin-bottom:32px;" />`
+        : '';
+
+    return `<div style="font-family:Inter,ui-sans-serif,system-ui,sans-serif;background:#09090b;min-height:100vh;color:#fff;">
+    <div style="max-width:1200px;margin:0 auto;padding:80px 24px 40px;">
+        ${coverHtml}
+        <div style="display:flex;align-items:flex-start;gap:48px;">
+            <div style="flex:1;">
+                <p style="color:#00d26a;font-size:12px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin:0 0 8px;">EVENT GALLERY</p>
+                <h1 style="font-size:2.5rem;font-weight:900;margin:0 0 16px;color:#fff;text-transform:uppercase;line-height:1.1;">${title}</h1>
+                ${date ? `<p style="color:#71717a;margin:0 0 16px;">${date}</p>` : ''}
+                ${description ? `<p style="color:#a1a1aa;font-size:1rem;line-height:1.6;max-width:600px;margin:0;">${description.substring(0, 300)}${description.length > 300 ? '...' : ''}</p>` : ''}
+            </div>
+        </div>
+        <div style="color:#52525b;font-size:0.9rem;margin-top:32px;">Loading gallery...</div>
+    </div>
+</div>`;
+}
+
+// --- Helper: Build pre-rendered interview HTML ---
+function renderInterviewSSR(interview) {
+    const title = interview.title || 'Interview';
+    const description = interview.description || interview.excerpt || '';
+    const coverImage = interview.coverImage || interview.thumbnail || '';
+    const guestName = interview.guestName || '';
+
+    const coverHtml = coverImage
+        ? `<img src="${coverImage}" alt="${title}" style="width:100%;max-height:400px;object-fit:cover;border-radius:12px;margin-bottom:32px;" />`
+        : '';
+
+    return `<div style="font-family:Inter,ui-sans-serif,system-ui,sans-serif;background:#09090b;min-height:100vh;color:#fff;">
+    <div style="max-width:900px;margin:0 auto;padding:80px 24px 40px;">
+        ${coverHtml}
+        <p style="color:#00d26a;font-size:12px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin:0 0 8px;">INTERVIEW</p>
+        <h1 style="font-size:2.5rem;font-weight:900;margin:0 0 16px;color:#fff;line-height:1.1;">${title}</h1>
+        ${guestName ? `<p style="color:#a1a1aa;font-weight:600;margin:0 0 16px;">with ${guestName}</p>` : ''}
+        ${description ? `<p style="color:#a1a1aa;font-size:1rem;line-height:1.6;margin:0;">${description.substring(0, 300)}${description.length > 300 ? '...' : ''}</p>` : ''}
+        <div style="color:#52525b;font-size:0.9rem;margin-top:32px;">Loading content...</div>
+    </div>
+</div>`;
+}
+
+
 // --- Homepage handler: inject hero preload for instant LCP on first visit ---
 app.get('/', async (req, res) => {
     // Refresh settings if stale
@@ -243,7 +325,13 @@ app.get('/profile/:slug', async (req, res) => {
       `;
 
         html = html.replace('</head>', `${metaTags}\n</head>`);
-        console.log(`[SEO] Injected tags for ${slug}`);
+
+        // Inject pre-rendered body content so Google sees real content (fixes soft 404)
+        // Replaces the SSR placeholder marker — React re-renders on hydration
+        const preRenderedBody = renderProfileSSR(subject);
+        html = html.replace('<!-- SSR_BODY_PLACEHOLDER -->', preRenderedBody);
+
+        console.log(`[SEO] Injected tags + pre-rendered HTML for profile: ${slug}`);
         res.send(html);
 
     } catch (error) {
@@ -323,7 +411,12 @@ app.get('/events/:slug', async (req, res) => {
       `;
 
         html = html.replace('</head>', `${metaTags}\n</head>`);
-        console.log(`[SEO] Injected tags for event ${slug}`);
+
+        // Inject pre-rendered event content (fixes soft 404 for event pages)
+        const preRenderedBodyEvent = renderEventSSR(event);
+        html = html.replace('<!-- SSR_BODY_PLACEHOLDER -->', preRenderedBodyEvent);
+
+        console.log(`[SEO] Injected tags + pre-rendered HTML for event: ${slug}`);
         res.send(html);
 
     } catch (error) {
@@ -403,7 +496,12 @@ app.get('/interviews/:slug', async (req, res) => {
       `;
 
         html = html.replace('</head>', `${metaTags}\n</head>`);
-        console.log(`[SEO] Injected tags for interview ${slug}`);
+
+        // Inject pre-rendered interview content (fixes soft 404 for interview pages)
+        const preRenderedBody = renderInterviewSSR(interview);
+        html = html.replace('<!-- SSR_BODY_PLACEHOLDER -->', preRenderedBody);
+
+        console.log(`[SEO] Injected tags + pre-rendered HTML for interview: ${slug}`);
         res.send(html);
 
     } catch (error) {

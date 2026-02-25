@@ -284,11 +284,11 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                         <div className="grid grid-cols-4 gap-2 mb-6">
                             <div className="bg-white/5 p-3 rounded-lg text-center">
                                 <span className="block text-gray-500 text-[10px] uppercase font-bold mb-1">Views</span>
-                                <span className="text-white font-bold text-sm">{camp.impressions.toLocaleString()}</span>
+                                <span className="text-white font-bold text-sm">{(camp.impressions || 0).toLocaleString()}</span>
                             </div>
                             <div className="bg-white/5 p-3 rounded-lg text-center">
                                 <span className="block text-gray-500 text-[10px] uppercase font-bold mb-1">Clicks</span>
-                                <span className="text-white font-bold text-sm">{camp.clicks.toLocaleString()}</span>
+                                <span className="text-white font-bold text-sm">{(camp.clicks || 0).toLocaleString()}</span>
                             </div>
                             <div className="bg-white/5 p-3 rounded-lg text-center border border-white/5">
                                 <span className="block text-gray-500 text-[10px] uppercase font-bold mb-1 flex items-center justify-center gap-1"><TrendingUp size={10} /> CTR</span>
