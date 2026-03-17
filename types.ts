@@ -62,6 +62,7 @@ export interface Campaign {
   status: 'Active' | 'Paused' | 'Draft' | 'Completed';
   placementContext: 'Site' | 'Collection' | 'Event' | 'Image';
   placementId?: string;
+  excludedIds?: string[];
   adType: 'Image' | 'Video';
   sourceType: 'Upload' | 'YouTube';
   mediaUrl: string;
@@ -104,6 +105,7 @@ export interface Interview {
 export interface Subject {
   id: string;
   name: string;
+  slug: string; // URL-friendly name, e.g., "john-doe"
   role: string;
   avatar: string;
   coverImage: string;
@@ -132,6 +134,7 @@ export interface User {
   status?: 'Active' | 'Pending' | 'Suspended' | 'Banned';
   joinDate?: string;
   createdAt?: number;
+  savedImageIds?: string[]; // IDs of images saved by the user
 }
 
 export interface Transaction {
@@ -157,6 +160,8 @@ export interface SiteSettings {
   heroTitle: string;
   heroSubtitle: string;
   heroImage: string;
+  eventsImage?: string;
+  interviewsImage?: string;
   totalSiteViews?: number; // Global traffic tracking
 }
 
@@ -171,4 +176,13 @@ export interface ProfileClaim {
   proofUrl?: string;
   status: 'Pending' | 'Approved' | 'Rejected';
   submittedAt: string;
+}
+
+export interface DownloadLog {
+  id: string;
+  assetId: string;
+  title: string;
+  thumbnail: string;
+  type: 'Image' | 'Video';
+  timestamp: number;
 }

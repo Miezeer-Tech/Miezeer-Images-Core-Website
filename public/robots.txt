@@ -1,0 +1,12 @@
+# https://miezeerimages.com
+User-agent: *
+Allow: /
+
+# Sitemap location
+Sitemap: https://miezeerimages.com/sitemap.xml
+
+# Disallow admin and user-specific pages
+Disallow: /admin
+Disallow: /contributor
+Disallow: /dashboard
+Disallow: /cart

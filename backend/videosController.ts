@@ -1,8 +1,8 @@
 import { Request, Response } from 'express';
-import { db } from './db';
+import { db } from './db.js';
 
 export const VideosController = {
-  
+
   // GET /api/videos
   getVideos: async (req: any, res: any) => {
     try {
@@ -24,7 +24,7 @@ export const VideosController = {
         FROM videos 
         WHERE 1=1
       `;
-      
+
       const params: any[] = [];
       let paramCount = 1;
 
@@ -33,7 +33,7 @@ export const VideosController = {
         params.push(category);
         paramCount++;
       }
-      
+
       if (search) {
         queryText += ` AND (title ILIKE $${paramCount} OR description ILIKE $${paramCount})`;
         params.push(`%${search}%`);

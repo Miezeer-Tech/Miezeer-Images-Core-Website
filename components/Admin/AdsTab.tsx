@@ -21,8 +21,10 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isUploading, setIsUploading] = useState(false);
 
-    // Search state for Image targeting
+    // Search state for Image targeting and exclusions
     const [imageSearch, setImageSearch] = useState('');
+    const [exclusionSearch, setExclusionSearch] = useState('');
+    const [exclusionType, setExclusionType] = useState<'Event' | 'Collection' | 'Image'>('Event');
 
     // Form State
     const [formData, setFormData] = useState<Partial<Campaign>>({
@@ -43,7 +45,8 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
         spent: 0,
         impressions: 0,
         clicks: 0,
-        locationStats: {}
+        locationStats: {},
+        excludedIds: []
     });
 
     const resetForm = () => {
@@ -62,14 +65,13 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
             budget: 1000,
             startDate: '',
             endDate: '',
-            spent: 0,
-            impressions: 0,
-            clicks: 0,
-            locationStats: {}
+            locationStats: {},
+            excludedIds: []
         });
         setEditingId(null);
         setSelectedFile(null);
         setImageSearch('');
+        setExclusionSearch('');
     };
 
     const handleOpenModal = (campaign?: Campaign) => {
@@ -282,11 +284,11 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                         <div className="grid grid-cols-4 gap-2 mb-6">
                             <div className="bg-white/5 p-3 rounded-lg text-center">
                                 <span className="block text-gray-500 text-[10px] uppercase font-bold mb-1">Views</span>
-                                <span className="text-white font-bold text-sm">{camp.impressions.toLocaleString()}</span>
+                                <span className="text-white font-bold text-sm">{(camp.impressions || 0).toLocaleString()}</span>
                             </div>
                             <div className="bg-white/5 p-3 rounded-lg text-center">
                                 <span className="block text-gray-500 text-[10px] uppercase font-bold mb-1">Clicks</span>
-                                <span className="text-white font-bold text-sm">{camp.clicks.toLocaleString()}</span>
+                                <span className="text-white font-bold text-sm">{(camp.clicks || 0).toLocaleString()}</span>
                             </div>
                             <div className="bg-white/5 p-3 rounded-lg text-center border border-white/5">
                                 <span className="block text-gray-500 text-[10px] uppercase font-bold mb-1 flex items-center justify-center gap-1"><TrendingUp size={10} /> CTR</span>
@@ -308,6 +310,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                             <button
                                 onClick={() => handleDelete(camp.id)}
                                 className="px-4 bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/20 rounded-xl transition-colors"
+                                aria-label="Delete Campaign"
                             >
                                 <Trash2 size={18} />
                             </button>
@@ -316,6 +319,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                     onClick={() => toggleStatus(camp.id)}
                                     className="px-4 bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-500 border border-yellow-500/20 rounded-xl transition-colors"
                                     title="Pause Campaign"
+                                    aria-label="Pause Campaign"
                                 >
                                     <PauseCircle size={20} />
                                 </button>
@@ -324,6 +328,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                     onClick={() => toggleStatus(camp.id)}
                                     className="px-4 bg-green-500/10 hover:bg-green-500/20 text-green-500 border border-green-500/20 rounded-xl transition-colors"
                                     title="Activate Campaign"
+                                    aria-label="Activate Campaign"
                                 >
                                     <PlayCircle size={20} />
                                 </button>
@@ -341,7 +346,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                             <h2 className="text-lg font-bold text-white">
                                 {editingId ? 'Edit Campaign' : 'New Campaign'}
                             </h2>
-                            <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-white">
+                            <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-white" aria-label="Close modal">
                                 <X size={20} />
                             </button>
                         </div>
@@ -455,6 +460,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                                                 setImageSearch('');
                                                             }}
                                                             className="text-primary hover:text-white"
+                                                            aria-label="Remove image targeting"
                                                         >
                                                             <X size={14} />
                                                         </button>
@@ -464,6 +470,100 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                         )}
                                     </div>
                                 )}
+                            </div>
+
+                            {/* Exclusions Section */}
+                            <div className="p-4 bg-red-500/5 rounded-xl border border-red-500/10 space-y-4">
+                                <div className="flex justify-between items-center">
+                                    <label className="block text-xs font-bold text-red-400 uppercase">Exclusions</label>
+                                    <span className="text-[10px] text-gray-500 uppercase font-medium">Exclude specific areas</span>
+                                </div>
+
+                                <div className="space-y-3">
+                                    <div className="flex gap-2">
+                                        <select
+                                            value={exclusionType}
+                                            onChange={(e) => setExclusionType(e.target.value as any)}
+                                            className="bg-black/40 border border-white/10 rounded-lg p-2 text-xs text-white outline-none focus:border-red-500/50"
+                                        >
+                                            <option value="Event">Event</option>
+                                            <option value="Collection">Collection</option>
+                                            <option value="Image">Image</option>
+                                        </select>
+                                        <div className="relative flex-1">
+                                            <Search size={14} className="absolute left-3 top-2.5 text-gray-500" />
+                                            <input
+                                                type="text"
+                                                placeholder={`Search ${exclusionType.toLowerCase()} to exclude...`}
+                                                value={exclusionSearch}
+                                                onChange={(e) => setExclusionSearch(e.target.value)}
+                                                className="w-full bg-black/40 border border-white/10 rounded-lg py-2 pl-9 pr-3 text-xs text-white outline-none focus:border-red-500/50"
+                                            />
+
+                                            {/* Exclusion Search Results */}
+                                            {exclusionSearch && (
+                                                <div className="absolute z-20 w-full bg-black border border-white/10 rounded-lg max-h-40 overflow-y-auto mt-1 shadow-2xl">
+                                                    {exclusionType === 'Event' && events.filter(e => e.title.toLowerCase().includes(exclusionSearch.toLowerCase())).map(e => (
+                                                        <div key={e.id} onClick={() => {
+                                                            if (!formData.excludedIds?.includes(e.id)) {
+                                                                setFormData({ ...formData, excludedIds: [...(formData.excludedIds || []), e.id] });
+                                                            }
+                                                            setExclusionSearch('');
+                                                        }} className="p-2 hover:bg-white/10 cursor-pointer text-xs flex justify-between">
+                                                            <span>{e.title}</span>
+                                                            <span className="text-gray-500">Event</span>
+                                                        </div>
+                                                    ))}
+                                                    {exclusionType === 'Collection' && collections.filter(c => c.title.toLowerCase().includes(exclusionSearch.toLowerCase())).map(c => (
+                                                        <div key={c.id} onClick={() => {
+                                                            if (!formData.excludedIds?.includes(c.id)) {
+                                                                setFormData({ ...formData, excludedIds: [...(formData.excludedIds || []), c.id] });
+                                                            }
+                                                            setExclusionSearch('');
+                                                        }} className="p-2 hover:bg-white/10 cursor-pointer text-xs flex justify-between">
+                                                            <span>{c.title}</span>
+                                                            <span className="text-gray-500">Coll</span>
+                                                        </div>
+                                                    ))}
+                                                    {exclusionType === 'Image' && images.filter(i => i.title.toLowerCase().includes(exclusionSearch.toLowerCase())).map(i => (
+                                                        <div key={i.id} onClick={() => {
+                                                            if (!formData.excludedIds?.includes(i.id)) {
+                                                                setFormData({ ...formData, excludedIds: [...(formData.excludedIds || []), i.id] });
+                                                            }
+                                                            setExclusionSearch('');
+                                                        }} className="p-2 hover:bg-white/10 cursor-pointer text-xs flex items-center gap-2">
+                                                            <img src={i.optimizedUrl || i.url} className="w-5 h-5 object-cover rounded" />
+                                                            <span className="truncate flex-1">{i.title}</span>
+                                                            <span className="text-gray-500">Img</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* List of active exclusions */}
+                                    <div className="flex flex-wrap gap-2">
+                                        {formData.excludedIds && formData.excludedIds.length > 0 ? formData.excludedIds.map(exId => {
+                                            // Find what it is
+                                            const evt = events.find(e => e.id === exId);
+                                            const col = collections.find(c => c.id === exId);
+                                            const img = images.find(i => i.id === exId);
+                                            const label = evt?.title || col?.title || img?.title || exId;
+
+                                            return (
+                                                <div key={exId} className="flex items-center gap-2 bg-red-500/10 border border-red-500/20 px-2 py-1 rounded text-[10px] text-red-400 font-bold">
+                                                    <span>{label}</span>
+                                                    <button type="button" onClick={() => setFormData({ ...formData, excludedIds: (formData.excludedIds || []).filter(id => id !== exId) })} className="hover:text-white">
+                                                        <X size={10} />
+                                                    </button>
+                                                </div>
+                                            );
+                                        }) : (
+                                            <div className="text-[10px] text-gray-500 italic">No exclusions set.</div>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
 
                             {/* Creative Config */}

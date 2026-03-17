@@ -1,11 +1,11 @@
 
 import { Router } from 'express';
-import { ClaimsController } from './claimsController';
-import { VideosController } from './videosController';
-import { DataController } from './dataController';
-import { UsersController } from './usersController';
-import { CampaignsController } from './campaignsController';
-import { ProxyController } from './proxyController'; // Import ProxyController
+import { ClaimsController } from './claimsController.js';
+import { VideosController } from './videosController.js';
+import { DataController } from './dataController.js';
+import { UsersController } from './usersController.js';
+import { CampaignsController } from './campaignsController.js';
+import { ProxyController } from './proxyController.js'; // Import ProxyController
 
 export const router = Router();
 

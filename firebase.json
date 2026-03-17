@@ -9,14 +9,72 @@
             "**/.*",
             "**/node_modules/**"
         ],
+        "headers": [
+            {
+                "source": "**/*.@(eot|otf|ttf|ttc|woff|font.css)",
+                "headers": [
+                    {
+                        "key": "Access-Control-Allow-Origin",
+                        "value": "*"
+                    }
+                ]
+            },
+            {
+                "source": "**/*.@(jpg|jpeg|gif|png|webp|svg|css|js)",
+                "headers": [
+                    {
+                        "key": "Cache-Control",
+                        "value": "max-age=31536000, immutable"
+                    }
+                ]
+            },
+            {
+                "source": "**/*.@(html)",
+                "headers": [
+                    {
+                        "key": "Cache-Control",
+                        "value": "max-age=0, no-cache, no-store, must-revalidate"
+                    }
+                ]
+            },
+            {
+                "source": "sw.js",
+                "headers": [
+                    {
+                        "key": "Cache-Control",
+                        "value": "max-age=0, no-cache"
+                    }
+                ]
+            }
+        ],
         "rewrites": [
             {
-                "source": "/api/download",
+                "source": "/sitemap.xml",
+                "function": "ssr"
+            },
+            {
+                "source": "/api/proxy-download",
                 "function": "proxyDownload"
             },
             {
+                "source": "/profile/**",
+                "function": "ssr"
+            },
+            {
+                "source": "/events/**",
+                "function": "ssr"
+            },
+            {
+                "source": "/interviews/**",
+                "function": "ssr"
+            },
+            {
+                "source": "/search",
+                "function": "ssr"
+            },
+            {
                 "source": "**",
-                "destination": "/index.html"
+                "function": "ssr"
             }
         ]
     }

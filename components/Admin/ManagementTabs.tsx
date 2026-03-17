@@ -1,11 +1,10 @@
-
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Event, Interview, GalleryImage, GalleryVideo, Subject, ProfileClaim, User } from '../../types';
-import { Search, Plus, Edit2, Trash2, X, Save, Upload, Link as LinkIcon, Loader2, CheckCircle, XCircle, ShieldCheck, User as UserIcon, Calendar, Video, ArrowLeft, FileVideo, ShieldAlert, Database } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, X, Save, Upload, Link as LinkIcon, Loader2, CheckCircle, XCircle, ShieldCheck, User as UserIcon, Calendar, Video, ArrowLeft, FileVideo, ShieldAlert, Database, Tag } from 'lucide-react';
 import { DataService } from '../../services/dataService';
-import { uploadToFirebase } from '../../services/firebase';
+import { getDb, uploadToFirebase } from '../../services/firebase';
 import { compressImage } from '../../services/imageCompression';
-
+import { doc, updateDoc, increment } from 'firebase/firestore';
 interface ManagementTabsProps {
     tab: 'image-events' | 'interview-events' | 'profiles' | 'users' | 'claims';
     data: {
@@ -43,6 +42,10 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
     const [isBulkUploading, setIsBulkUploading] = useState(false);
     const [bulkUploadProgress, setBulkUploadProgress] = useState('');
     const bulkInputRef = useRef<HTMLInputElement>(null);
+    const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
+    const [isBulkTagModalOpen, setIsBulkTagModalOpen] = useState(false);
+    const [bulkTagSubjectId, setBulkTagSubjectId] = useState('');
+    const [isBulkTagging, setIsBulkTagging] = useState(false);
 
     // --- Asset Editing State ---
     const [editingAsset, setEditingAsset] = useState<any | null>(null);
@@ -74,12 +77,12 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
     const handleFileUpload = async (file: File, fieldName: string) => {
         if (!file) return;
         setUploadingField(fieldName);
-        
+
         try {
             let fileToUpload = file;
             if (file.type.startsWith('image/')) {
-                 const compressed = await compressImage(file, { maxWidth: 1200, outputFormat: 'image/webp' });
-                 fileToUpload = compressed.file;
+                const compressed = await compressImage(file, { maxWidth: 1200, outputFormat: 'image/webp' });
+                fileToUpload = compressed.file;
             }
             const url = await uploadToFirebase(fileToUpload, 'images');
             setFormData((prev: any) => ({ ...prev, [fieldName]: url }));
@@ -104,6 +107,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                     avatar: formData.avatar,
                     coverImage: formData.coverImage,
                     socials: formData.socials,
+                    slug: formData.slug || formData.name.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').trim(),
                     isClaimed: formData.isClaimed || false
                 };
 
@@ -114,7 +118,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                     const created = await DataService.create('subjects', payload);
                     setters.setSubjects([created as Subject, ...data.subjects]);
                 }
-            } 
+            }
             else if (tab === 'image-events') {
                 const payload = {
                     title: formData.title,
@@ -122,7 +126,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                     location: formData.location || '',
                     description: formData.description,
                     coverImage: formData.coverImage,
-                    slug: formData.slug || formData.title.toLowerCase().replace(/ /g, '-'),
+                    slug: formData.slug || formData.title.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').trim(),
                     imageCount: formData.imageCount || 0
                 };
                 if (editingId) {
@@ -134,12 +138,12 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                 }
             }
             else if (tab === 'interview-events') {
-                 const payload = {
+                const payload = {
                     title: formData.title,
                     date: formData.date,
                     description: formData.description,
                     coverImage: formData.coverImage,
-                    slug: formData.slug || formData.title.toLowerCase().replace(/ /g, '-'),
+                    slug: formData.slug || formData.title.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').trim(),
                     videoCount: formData.videoCount || 0
                 };
                 if (editingId) {
@@ -219,7 +223,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
 
     const handleBulkUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (!e.target.files || !managedItem) return;
-        
+
         const files = Array.from(e.target.files) as File[];
         if (files.length === 0) return;
 
@@ -287,17 +291,23 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
             // Update local state
             if (tab === 'image-events') {
                 setters.setImages([...newItems, ...data.images]);
-                const currentCount = (managedItem as Event).imageCount || 0;
-                const newCount = currentCount + successCount;
+                const newCount = ((managedItem as Event).imageCount || 0) + successCount;
                 setManagedItem({ ...(managedItem as Event), imageCount: newCount });
-                await DataService.update('events', managedItem.id, { imageCount: newCount });
+
+                const db = getDb();
+                if (db) {
+                    await updateDoc(doc(db, 'events', managedItem.id), { imageCount: increment(successCount) });
+                }
                 setters.setEvents(data.events.map(e => e.id === managedItem.id ? { ...e, imageCount: newCount } : e));
             } else {
                 setters.setVideos([...newItems, ...data.videos]);
-                const currentCount = (managedItem as Interview).videoCount || 0;
-                const newCount = currentCount + successCount;
+                const newCount = ((managedItem as Interview).videoCount || 0) + successCount;
                 setManagedItem({ ...(managedItem as Interview), videoCount: newCount });
-                await DataService.update('interviews', managedItem.id, { videoCount: newCount });
+
+                const db = getDb();
+                if (db) {
+                    await updateDoc(doc(db, 'interviews', managedItem.id), { videoCount: increment(successCount) });
+                }
                 setters.setInterviews(data.interviews.map(i => i.id === managedItem.id ? { ...i, videoCount: newCount } : i));
             }
 
@@ -317,27 +327,33 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
         if (!confirm('Delete this item?')) return;
         const resource = tab === 'image-events' ? 'images' : 'videos';
         await DataService.delete(resource, itemId);
-        
+
         if (tab === 'image-events') {
             setters.setImages(data.images.filter(img => img.id !== itemId));
-            
+
             // Update Event Count
             if (managedItem) {
-                const currentCount = (managedItem as Event).imageCount || 0;
-                const newCount = Math.max(0, currentCount - 1);
+                const newCount = Math.max(0, ((managedItem as Event).imageCount || 0) - 1);
                 setManagedItem({ ...(managedItem as Event), imageCount: newCount });
                 setters.setEvents(data.events.map(e => e.id === managedItem.id ? { ...e, imageCount: newCount } : e));
-                await DataService.update('events', managedItem.id, { imageCount: newCount });
+
+                const db = getDb();
+                if (db) {
+                    await updateDoc(doc(db, 'events', managedItem.id), { imageCount: increment(-1) });
+                }
             }
         } else {
             setters.setVideos(data.videos.filter(vid => vid.id !== itemId));
-             // Update Interview Count
-             if (managedItem) {
-                const currentCount = (managedItem as Interview).videoCount || 0;
-                const newCount = Math.max(0, currentCount - 1);
+            // Update Interview Count
+            if (managedItem) {
+                const newCount = Math.max(0, ((managedItem as Interview).videoCount || 0) - 1);
                 setManagedItem({ ...(managedItem as Interview), videoCount: newCount });
                 setters.setInterviews(data.interviews.map(i => i.id === managedItem.id ? { ...i, videoCount: newCount } : i));
-                await DataService.update('interviews', managedItem.id, { videoCount: newCount });
+
+                const db = getDb();
+                if (db) {
+                    await updateDoc(doc(db, 'interviews', managedItem.id), { videoCount: increment(-1) });
+                }
             }
         }
     };
@@ -379,10 +395,143 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
         }
     };
 
+    const handleCreateAndTagSubject = async () => {
+        if (!subjectSearch.trim() || !editingAsset) return;
+
+        try {
+            const subjectName = subjectSearch.trim();
+            const newSubject = {
+                name: subjectName,
+                role: 'Subject',
+                status: 'Active',
+                isClaimed: false,
+                slug: subjectName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''),
+                bio: '',
+                avatar: '',
+                coverImage: '',
+                socials: { instagram: '', twitter: '', linkedin: '' }
+            };
+
+            const created = await DataService.create('subjects', newSubject);
+            if (created) {
+                const typedCreated = created as Subject;
+                setters.setSubjects(prev => [typedCreated, ...prev]);
+
+                // Automatically tag the new subject to the current asset
+                const currentTags = editingAsset.taggedSubjects || [];
+                setEditingAsset({
+                    ...editingAsset,
+                    taggedSubjects: [...currentTags, typedCreated.id]
+                });
+
+                setSubjectSearch('');
+                alert(`Created and tagged new subject: ${subjectName}`);
+                return typedCreated; // Return the created subject
+            }
+        } catch (error) {
+            console.error("Failed to create subject", error);
+            alert("Failed to create subject.");
+        }
+        return null;
+    };
+
+    const toggleItemSelection = (id: string) => {
+        setSelectedItemIds(prev => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    };
+
+    const handleBulkTag = async () => {
+        if (selectedItemIds.size === 0) return;
+
+        setIsBulkTagging(true);
+        try {
+            let targetSubjectId = bulkTagSubjectId;
+
+            // 1. Create new subject if needed (subjectSearch contains the name)
+            if (!targetSubjectId && subjectSearch.trim()) {
+                const subjectName = subjectSearch.trim();
+                const newSubject = {
+                    name: subjectName,
+                    role: 'Subject',
+                    status: 'Active',
+                    isClaimed: false,
+                    slug: subjectName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''),
+                    bio: '',
+                    avatar: '',
+                    coverImage: '',
+                    socials: { instagram: '', twitter: '', linkedin: '' }
+                };
+
+                const created = await DataService.create('subjects', newSubject);
+                if (created) {
+                    const typedCreated = created as Subject;
+                    setters.setSubjects(prev => [typedCreated, ...prev]);
+                    targetSubjectId = typedCreated.id;
+                }
+            }
+
+            if (!targetSubjectId) {
+                alert("Please select or create a person to tag.");
+                setIsBulkTagging(false);
+                return;
+            }
+
+            // 2. Perform bulk update
+            const resource = tab === 'image-events' ? 'images' : 'videos';
+            const updates = Array.from(selectedItemIds).map(async (id) => {
+                const item = (tab === 'image-events' ? data.images : data.videos).find(i => i.id === id);
+                if (!item) return;
+
+                const currentTags = item.taggedSubjects || [];
+                if (currentTags.includes(targetSubjectId!)) return;
+
+                return DataService.update(resource, id, {
+                    taggedSubjects: [...currentTags, targetSubjectId!]
+                });
+            });
+
+            await Promise.all(updates);
+
+            // 3. Update local state
+            if (tab === 'image-events') {
+                const updated = data.images.map(img =>
+                    selectedItemIds.has(img.id)
+                        ? { ...img, taggedSubjects: Array.from(new Set([...(img.taggedSubjects || []), targetSubjectId!])) }
+                        : img
+                );
+                setters.setImages(updated);
+            } else {
+                const updated = data.videos.map(vid =>
+                    selectedItemIds.has(vid.id)
+                        ? { ...vid, taggedSubjects: Array.from(new Set([...(vid.taggedSubjects || []), targetSubjectId!])) }
+                        : vid
+                );
+                setters.setVideos(updated);
+            }
+
+            // 4. Cleanup
+            setSelectedItemIds(new Set());
+            setIsBulkTagModalOpen(false);
+            setBulkTagSubjectId('');
+            setSubjectSearch('');
+            alert(`Tagged ${selectedItemIds.size} assets successfully.`);
+
+        } catch (error) {
+            console.error("Bulk tag failed", error);
+            alert("Bulk tag failed. Please try again.");
+        } finally {
+            setIsBulkTagging(false);
+        }
+    };
+
     const filterData = (items: any[]) => {
         if (!search) return items;
         const lowerSearch = search.toLowerCase();
-        return items.filter(item => 
+        return items.filter(item =>
             (item.title && item.title.toLowerCase().includes(lowerSearch)) ||
             (item.name && item.name.toLowerCase().includes(lowerSearch)) ||
             (item.email && item.email.toLowerCase().includes(lowerSearch))
@@ -395,20 +544,48 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
 
     // View: Managed Content
     if (managedItem) {
-        const associatedItems = tab === 'image-events' 
+        const associatedItems = tab === 'image-events'
             ? data.images.filter(img => img.eventId === managedItem.id)
             : data.videos.filter(vid => vid.eventId === managedItem.id);
 
         return (
             <div className="space-y-6 animate-fade-in">
                 <div className="flex items-center gap-4 border-b border-white/10 pb-6">
-                    <button onClick={() => setManagedItem(null)} className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors">
+                    <button
+                        onClick={() => {
+                            setManagedItem(null);
+                            setSelectedItemIds(new Set());
+                        }}
+                        className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
+                    >
                         <ArrowLeft size={24} />
                     </button>
-                    <div>
+                    <div className="flex-1">
                         <h2 className="text-2xl font-bold text-white">Manage Content</h2>
                         <p className="text-gray-400 text-sm">{managedItem.title} ({associatedItems.length} items)</p>
                     </div>
+                    {selectedItemIds.size > 0 && (
+                        <div className="flex items-center gap-3 animate-slide-in">
+                            <span className="text-sm font-bold text-primary bg-primary/10 px-3 py-1.5 rounded-full border border-primary/20">{selectedItemIds.size} Selected</span>
+                            <button
+                                onClick={() => {
+                                    setBulkTagSubjectId('');
+                                    setSubjectSearch('');
+                                    setIsBulkTagModalOpen(true);
+                                }}
+                                className="flex items-center gap-2 px-4 py-2 bg-primary text-black font-bold rounded-xl hover:bg-green-500 transition-colors shadow-lg shadow-primary/20"
+                            >
+                                <Tag size={18} /> Bulk Tag
+                            </button>
+                            <button
+                                onClick={() => setSelectedItemIds(new Set())}
+                                className="p-2 text-gray-400 hover:text-white transition-colors"
+                                title="Clear Selection"
+                            >
+                                <XCircle size={24} />
+                            </button>
+                        </div>
+                    )}
                 </div>
 
                 {isBulkUploading ? (
@@ -431,6 +608,18 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                 <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
                     {associatedItems.map((item: any) => (
                         <div key={item.id} className="group relative aspect-square bg-surface border border-white/10 rounded-xl overflow-hidden">
+                            {/* Selection Checkbox */}
+                            <div
+                                className={`absolute top-2 left-2 z-30 transition-opacity ${selectedItemIds.has(item.id) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                <input
+                                    type="checkbox"
+                                    className="w-5 h-5 rounded-lg border-2 border-white/20 bg-black/60 text-primary focus:ring-primary cursor-pointer"
+                                    checked={selectedItemIds.has(item.id)}
+                                    onChange={() => toggleItemSelection(item.id)}
+                                />
+                            </div>
                             {tab === 'image-events' ? (
                                 <img src={item.optimizedUrl || item.url} alt={item.title} className="w-full h-full object-cover" />
                             ) : (
@@ -440,14 +629,14 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                 </div>
                             )}
                             <div className="absolute inset-0 bg-black/80 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                                <button 
-                                    onClick={() => setEditingAsset({...item, taggedSubjects: item.taggedSubjects || []})}
+                                <button
+                                    onClick={() => setEditingAsset({ ...item, taggedSubjects: item.taggedSubjects || [] })}
                                     className="p-2 bg-white/20 hover:bg-white/40 text-white rounded-full transition-colors backdrop-blur-md"
                                     title="Edit Details"
                                 >
                                     <Edit2 size={18} />
                                 </button>
-                                <button 
+                                <button
                                     onClick={() => handleRemoveContent(item.id)}
                                     className="p-2 bg-red-500/20 text-red-400 rounded-full hover:bg-red-500/40 transition-colors backdrop-blur-md"
                                     title="Delete"
@@ -459,6 +648,105 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                     ))}
                 </div>
 
+                {/* Bulk Tag Modal */}
+                {isBulkTagModalOpen && (
+                    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">
+                        <div className="bg-surface border border-white/10 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl animate-slide-up">
+                            <div className="p-6 border-b border-white/10 flex justify-between items-center bg-white/5">
+                                <h3 className="font-bold text-lg text-white flex items-center gap-2">
+                                    <Tag className="text-primary" size={20} />
+                                    Bulk Tag {selectedItemIds.size} Assets
+                                </h3>
+                                <button onClick={() => setIsBulkTagModalOpen(false)} className="text-gray-400 hover:text-white"><X size={20} /></button>
+                            </div>
+                            <div className="p-6 space-y-6">
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-3 text-gray-400">Which person is in these photos?</label>
+
+                                    <div className="space-y-4">
+                                        {/* Existing Subject Search/Select */}
+                                        <div className="relative">
+                                            <Search className="absolute left-3 top-3 text-gray-500" size={18} />
+                                            <input
+                                                type="text"
+                                                placeholder="Search or type new name..."
+                                                className="w-full bg-black/40 border border-white/10 rounded-xl py-3 pl-10 pr-3 text-white focus:border-primary outline-none text-base"
+                                                value={subjectSearch}
+                                                onChange={(e) => {
+                                                    setSubjectSearch(e.target.value);
+                                                    setBulkTagSubjectId(''); // Clear selection if typing
+                                                }}
+                                            />
+                                        </div>
+
+                                        <div className="border border-white/10 rounded-xl max-h-48 overflow-y-auto bg-black/20 custom-scrollbar divide-y divide-white/5">
+                                            {/* Create New Option */}
+                                            {subjectSearch.trim() && !data.subjects.some(s => s.name.toLowerCase() === subjectSearch.toLowerCase().trim()) && (
+                                                <div
+                                                    onClick={handleBulkTag}
+                                                    className="flex items-center gap-3 p-4 hover:bg-primary/10 cursor-pointer transition-colors group"
+                                                >
+                                                    <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-black transition-all">
+                                                        <Plus size={20} />
+                                                    </div>
+                                                    <div className="text-left">
+                                                        <p className="font-bold text-white text-sm">Create New: "{subjectSearch.trim()}"</p>
+                                                        <p className="text-gray-500 text-xs">Add person to system and tag</p>
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {/* Filtered List */}
+                                            {data.subjects
+                                                .filter(s => s.name.toLowerCase().includes(subjectSearch.toLowerCase()))
+                                                .map(subject => (
+                                                    <div
+                                                        key={subject.id}
+                                                        onClick={() => {
+                                                            setBulkTagSubjectId(subject.id);
+                                                            setSubjectSearch(subject.name);
+                                                        }}
+                                                        className={`flex items-center gap-3 p-3 hover:bg-white/5 cursor-pointer transition-colors ${bulkTagSubjectId === subject.id ? 'bg-primary/20' : ''}`}
+                                                    >
+                                                        {subject.avatar ? (
+                                                            <img src={subject.avatar} className="w-10 h-10 rounded-full object-cover border border-white/10" />
+                                                        ) : (
+                                                            <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center text-gray-500">
+                                                                <UserIcon size={20} />
+                                                            </div>
+                                                        )}
+                                                        <div className="text-left">
+                                                            <p className={`font-bold text-sm ${bulkTagSubjectId === subject.id ? 'text-primary' : 'text-white'}`}>{subject.name}</p>
+                                                            <p className="text-gray-500 text-xs">{subject.role || 'Subject'}</p>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="flex gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsBulkTagModalOpen(false)}
+                                        className="flex-1 py-3 rounded-xl font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-colors"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        onClick={handleBulkTag}
+                                        disabled={isBulkTagging || (!bulkTagSubjectId && !subjectSearch.trim())}
+                                        className="flex-[1.5] bg-primary hover:bg-green-500 text-black font-bold py-3 rounded-xl transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-2 disabled:opacity-50"
+                                    >
+                                        {isBulkTagging ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle size={18} />}
+                                        {isBulkTagging ? 'Tagging...' : 'Perfect, Tag Assets'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
                 {editingAsset && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">
                         <div className="bg-surface border border-white/10 rounded-2xl w-full max-w-md p-6 animate-slide-up shadow-2xl">
@@ -469,38 +757,49 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                             <form onSubmit={handleAssetSave} className="space-y-4">
                                 <div>
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Title</label>
-                                    <input 
-                                        type="text" 
-                                        value={editingAsset.title} 
-                                        onChange={e => setEditingAsset({...editingAsset, title: e.target.value})} 
-                                        className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" 
+                                    <input
+                                        type="text"
+                                        value={editingAsset.title}
+                                        onChange={e => setEditingAsset({ ...editingAsset, title: e.target.value })}
+                                        className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none"
                                     />
                                 </div>
-                                
+
                                 <div>
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2 flex items-center justify-between">
                                         <span>Tag People</span>
                                         <span className="text-[10px] text-gray-400">{editingAsset.taggedSubjects?.length || 0} Selected</span>
                                     </label>
-                                    
-                                    <div className="mb-2 relative">
-                                        <Search className="absolute left-3 top-2.5 text-gray-500" size={14} />
-                                        <input 
-                                            type="text" 
-                                            placeholder="Search profiles..." 
-                                            value={subjectSearch} 
-                                            onChange={(e) => setSubjectSearch(e.target.value)} 
-                                            className="w-full bg-black/20 border border-white/10 rounded-lg pl-9 pr-3 py-2 text-xs text-white focus:border-primary outline-none" 
-                                        />
+
+                                    <div className="mb-2 relative flex gap-2">
+                                        <div className="relative flex-1">
+                                            <Search className="absolute left-3 top-2.5 text-gray-500" size={14} />
+                                            <input
+                                                type="text"
+                                                placeholder="Search profiles..."
+                                                value={subjectSearch}
+                                                onChange={(e) => setSubjectSearch(e.target.value)}
+                                                className="w-full bg-black/20 border border-white/10 rounded-lg pl-9 pr-3 py-2 text-xs text-white focus:border-primary outline-none"
+                                            />
+                                        </div>
+                                        {subjectSearch.trim() && !data.subjects.some(s => s.name.toLowerCase() === subjectSearch.toLowerCase().trim()) && (
+                                            <button
+                                                type="button"
+                                                onClick={handleCreateAndTagSubject}
+                                                className="bg-primary/20 hover:bg-primary/40 text-primary text-[10px] font-bold px-3 py-2 rounded-lg border border-primary/20 transition-colors flex items-center gap-1 whitespace-nowrap"
+                                            >
+                                                <Plus size={12} /> Add New
+                                            </button>
+                                        )}
                                     </div>
 
                                     <div className="border border-white/10 rounded-lg p-2 max-h-40 overflow-y-auto bg-black/20 custom-scrollbar space-y-1">
                                         {filteredSubjects.length > 0 ? filteredSubjects.map((subject: Subject) => {
                                             const isTagged = (editingAsset.taggedSubjects || []).includes(subject.id);
                                             return (
-                                                <div 
-                                                    key={subject.id} 
-                                                    onClick={() => toggleAssetTag(subject.id)} 
+                                                <div
+                                                    key={subject.id}
+                                                    onClick={() => toggleAssetTag(subject.id)}
                                                     className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer transition-colors ${isTagged ? 'bg-primary/20 border border-primary/20' : 'hover:bg-white/5 border border-transparent'}`}
                                                 >
                                                     <div className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${isTagged ? 'bg-primary border-primary' : 'border-gray-500'}`}>
@@ -533,27 +832,27 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
 
     return (
         <div className="space-y-6 animate-fade-in">
-             <div className="flex justify-between items-center">
+            <div className="flex justify-between items-center">
                 <div className="relative flex-1 max-w-md">
-                     <div className="relative">
+                    <div className="relative">
                         <Search className="absolute left-3 top-2.5 text-gray-500 z-10" size={18} />
-                        <input 
-                            type="text" 
-                            placeholder="Search records..." 
+                        <input
+                            type="text"
+                            placeholder="Search records..."
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             className="w-full bg-surface border border-white/10 rounded-xl pl-10 pr-4 py-2 text-white focus:outline-none focus:border-primary relative z-0"
                         />
-                     </div>
-                 </div>
-                 {(tab !== 'claims') && (
-                    <button 
+                    </div>
+                </div>
+                {(tab !== 'claims') && (
+                    <button
                         onClick={() => handleOpenModal()}
                         className="bg-primary hover:bg-green-500 text-black font-bold px-6 py-2 rounded-xl flex items-center gap-2 transition-colors shadow-lg shadow-primary/20 ml-4"
                     >
                         <Plus size={18} /> New Item
                     </button>
-                 )}
+                )}
             </div>
 
             <div className="bg-surface border border-white/5 rounded-2xl overflow-hidden">
@@ -577,7 +876,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                         {item.isClaimed ? (
                                             <div className="flex items-center gap-2">
                                                 <span className="text-green-400 text-xs font-bold uppercase tracking-widest">Verified</span>
-                                                <button 
+                                                <button
                                                     onClick={() => handleRevokeProfile(item.id)}
                                                     className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg transition-colors border border-red-500/20 opacity-0 group-hover:opacity-100"
                                                     title="Revoke Verification"
@@ -589,7 +888,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                             <span className="text-gray-500 text-xs">Unclaimed</span>
                                         )}
                                     </td>
-                                    <td className="p-4 text-right"><div className="flex items-center justify-end gap-2"><button onClick={() => setters.onViewSubject(item)} className="p-2 hover:bg-white/10 rounded-lg text-primary"><UserIcon size={16} /></button><button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white"><Edit2 size={16} /></button><button onClick={() => handleDelete(item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-red-400"><Trash2 size={16} /></button></div></td>
+                                    <td className="p-4 text-right"><div className="flex items-center justify-end gap-2"><button onClick={() => setters.onViewSubject(item)} className="p-2 hover:bg-white/10 rounded-lg text-primary" aria-label="View Profile"><UserIcon size={16} /></button><button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white" aria-label="Edit Subject"><Edit2 size={16} /></button><button onClick={() => handleDelete(item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-red-400" aria-label="Delete Subject"><Trash2 size={16} /></button></div></td>
                                 </tr>
                             );
                             if (tab === 'image-events' || tab === 'interview-events') return (
@@ -600,8 +899,8 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                     <td className="p-4 text-right">
                                         <div className="flex items-center justify-end gap-2">
                                             <button onClick={() => setManagedItem(item)} className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-xs font-bold text-primary transition-colors">Manage Content</button>
-                                            <button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white"><Edit2 size={16} /></button>
-                                            <button onClick={() => handleDelete(item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-gray-400 hover:text-red-400"><Trash2 size={16} /></button>
+                                            <button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white" aria-label="Edit Event"><Edit2 size={16} /></button>
+                                            <button onClick={() => handleDelete(item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-gray-400 hover:text-red-400" aria-label="Delete Event"><Trash2 size={16} /></button>
                                         </div>
                                     </td>
                                 </tr>
@@ -615,11 +914,10 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                         </div>
                                     </td>
                                     <td className="p-4">
-                                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-widest ${
-                                            item.role === 'Admin' ? 'bg-red-500/10 text-red-400 border border-red-500/20' :
+                                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-widest ${item.role === 'Admin' ? 'bg-red-500/10 text-red-400 border border-red-500/20' :
                                             item.role === 'Contributor' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' :
-                                            'bg-white/10 text-gray-400 border border-white/10'
-                                        }`}>
+                                                'bg-white/10 text-gray-400 border border-white/10'
+                                            }`}>
                                             {item.role}
                                         </span>
                                     </td>
@@ -631,8 +929,8 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                     <td className="p-4 text-gray-500 text-xs">{item.status || 'Active'}</td>
                                     <td className="p-4 text-right">
                                         <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white" title="Edit User"><Edit2 size={16} /></button>
-                                            <button onClick={() => handleDelete(item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-red-400" title="Delete Account"><Trash2 size={16} /></button>
+                                            <button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white" title="Edit User" aria-label="Edit User"><Edit2 size={16} /></button>
+                                            <button onClick={() => handleDelete(item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-red-400" title="Delete Account" aria-label="Delete User"><Trash2 size={16} /></button>
                                         </div>
                                     </td>
                                 </tr>
@@ -651,8 +949,8 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                             </div>
                                         ) : item.status === 'Approved' ? (
                                             <div className="flex items-center justify-end gap-2">
-                                                <button 
-                                                    onClick={() => setters.onRejectClaim(item.id)} 
+                                                <button
+                                                    onClick={() => setters.onRejectClaim(item.id)}
                                                     className="px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 rounded-lg text-xs font-bold transition-all"
                                                     title="Revoke Verification"
                                                 >
@@ -677,7 +975,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                             <h2 className="text-lg font-bold text-white">{editingId ? 'Edit' : 'New'} Item</h2>
                             <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-white"><X size={20} /></button>
                         </div>
-                        
+
                         <form onSubmit={handleSave} className="p-6 space-y-4">
                             {tab === 'profiles' && (
                                 <>
@@ -686,13 +984,13 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                             {formData.avatar ? <img src={formData.avatar} className="w-full h-full object-cover" /> : <div className="flex items-center justify-center w-full h-full text-gray-500"><UserIcon /></div>}
                                             <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" onChange={(e) => handleFileUpload(e.target.files![0], 'avatar')} />
                                         </div>
-                                        <div className="flex-1"><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Name</label><input required type="text" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
+                                        <div className="flex-1"><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Name</label><input required type="text" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
                                     </div>
-                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Role</label><input type="text" value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
-                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Bio</label><textarea value={formData.bio} onChange={(e) => setFormData({...formData, bio: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary h-24 resize-none" /></div>
+                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Role</label><input type="text" value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
+                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Bio</label><textarea value={formData.bio} onChange={(e) => setFormData({ ...formData, bio: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary h-24 resize-none" /></div>
                                     <div className="grid grid-cols-2 gap-4">
-                                         <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Instagram</label><input type="text" value={formData.socials?.instagram} onChange={(e) => setFormData({...formData, socials: {...formData.socials, instagram: e.target.value}})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
-                                         <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Twitter</label><input type="text" value={formData.socials?.twitter} onChange={(e) => setFormData({...formData, socials: {...formData.socials, twitter: e.target.value}})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
+                                        <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Instagram</label><input type="text" value={formData.socials?.instagram} onChange={(e) => setFormData({ ...formData, socials: { ...formData.socials, instagram: e.target.value } })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
+                                        <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Twitter</label><input type="text" value={formData.socials?.twitter} onChange={(e) => setFormData({ ...formData, socials: { ...formData.socials, twitter: e.target.value } })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
                                     </div>
                                 </>
                             )}
@@ -705,20 +1003,20 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                             <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" onChange={(e) => handleFileUpload(e.target.files![0], 'coverImage')} />
                                         </div>
                                     </div>
-                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Title</label><input required type="text" value={formData.title} onChange={(e) => setFormData({...formData, title: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
+                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Title</label><input required type="text" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>
                                     <div className="grid grid-cols-2 gap-4">
                                         <div>
                                             <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Date</label>
-                                            <input 
-                                                type="date" 
-                                                value={formData.date} 
-                                                onChange={(e) => setFormData({...formData, date: e.target.value})} 
-                                                className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary [color-scheme:dark]" 
+                                            <input
+                                                type="date"
+                                                value={formData.date}
+                                                onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                                                className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary [color-scheme:dark]"
                                             />
                                         </div>
-                                        {tab === 'image-events' && <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Location</label><input type="text" value={formData.location} onChange={(e) => setFormData({...formData, location: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>}
+                                        {tab === 'image-events' && <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Location</label><input type="text" value={formData.location} onChange={(e) => setFormData({ ...formData, location: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" /></div>}
                                     </div>
-                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Description</label><textarea value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary h-24 resize-none" /></div>
+                                    <div><label className="block text-xs font-bold text-gray-500 uppercase mb-1">Description</label><textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary h-24 resize-none" /></div>
                                 </>
                             )}
                             {tab === 'users' && (
@@ -728,11 +1026,11 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                         {editingId ? (
                                             <div className="text-white font-bold">{formData.email}</div>
                                         ) : (
-                                            <input 
-                                                type="email" 
+                                            <input
+                                                type="email"
                                                 required
-                                                value={formData.email} 
-                                                onChange={(e) => setFormData({...formData, email: e.target.value})} 
+                                                value={formData.email}
+                                                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                                                 className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary"
                                                 placeholder="user@example.com"
                                             />
@@ -740,12 +1038,12 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                     </div>
                                     <div>
                                         <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Display Name</label>
-                                        <input type="text" value={formData.name || ''} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" />
+                                        <input type="text" value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" />
                                     </div>
                                     <div className="grid grid-cols-2 gap-4">
                                         <div>
                                             <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Account Role</label>
-                                            <select value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
+                                            <select value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
                                                 <option value="Customer">Customer</option>
                                                 <option value="Contributor">Contributor</option>
                                                 <option value="Admin">Admin</option>
@@ -756,13 +1054,13 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                             <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Credit Balance</label>
                                             <div className="relative">
                                                 <Database className="absolute left-3 top-3.5 text-gray-500" size={16} />
-                                                <input type="number" value={formData.credits} onChange={(e) => setFormData({...formData, credits: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg py-3 pl-10 pr-3 text-white focus:border-primary outline-none" />
+                                                <input type="number" value={formData.credits} onChange={(e) => setFormData({ ...formData, credits: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg py-3 pl-10 pr-3 text-white focus:border-primary outline-none" />
                                             </div>
                                         </div>
                                     </div>
                                     <div>
                                         <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Account Status</label>
-                                        <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
+                                        <select value={formData.status} onChange={(e) => setFormData({ ...formData, status: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
                                             <option value="Active">Active</option>
                                             <option value="Pending">Pending</option>
                                             <option value="Suspended">Suspended</option>

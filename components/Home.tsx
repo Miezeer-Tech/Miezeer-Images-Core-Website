@@ -61,11 +61,15 @@ export const Home: React.FC<HomeProps> = ({
                     {/* Events Card */}
                     <div
                         onClick={() => onNavigate('events')}
-                        className="group relative h-[400px] rounded-[32px] overflow-hidden cursor-pointer border border-white/5 shadow-2xl transition-all hover:scale-[1.01]"
+                        className="group relative h-[400px] rounded-[32px] overflow-hidden cursor-pointer border border-[#00d26a]/20 shadow-[0_0_20px_rgba(0,210,106,0.1)] transition-all duration-500 hover:scale-[1.01] hover:border-[#00d26a]/50 hover:shadow-[0_0_30px_rgba(0,210,106,0.25)] backdrop-blur-xl"
                     >
                         <img
-                            src="https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?q=80&w=2000&auto=format&fit=crop"
+                            src={settings?.eventsImage || "/events-card.jpg"}
                             alt="Events"
+                            loading="lazy"
+                            width={800}
+                            height={400}
+                            sizes="(max-width: 768px) 100vw, 50vw"
                             className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 opacity-80"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
@@ -84,11 +88,15 @@ export const Home: React.FC<HomeProps> = ({
                     {/* Interviews Card */}
                     <div
                         onClick={() => onNavigate('interviews')}
-                        className="group relative h-[400px] rounded-[32px] overflow-hidden cursor-pointer border border-white/5 shadow-2xl transition-all hover:scale-[1.01]"
+                        className="group relative h-[400px] rounded-[32px] overflow-hidden cursor-pointer border border-[#00d26a]/20 shadow-[0_0_20px_rgba(0,210,106,0.1)] transition-all duration-500 hover:scale-[1.01] hover:border-[#00d26a]/50 hover:shadow-[0_0_30px_rgba(0,210,106,0.25)] backdrop-blur-xl"
                     >
                         <img
-                            src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=80&w=2000&auto=format&fit=crop"
+                            src={settings?.interviewsImage || "/interviews-card.jpg"}
                             alt="Interviews"
+                            loading="lazy"
+                            width={800}
+                            height={400}
+                            sizes="(max-width: 768px) 100vw, 50vw"
                             className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 opacity-80"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />

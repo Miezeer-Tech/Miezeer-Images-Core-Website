@@ -1,12 +1,12 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { GalleryImage, Subject, Category } from '../types';
 import { MasonryGrid } from './MasonryGrid';
 import { GlassSearchBar } from './GlassSearchBar';
 
 interface EditorialProps {
     images: GalleryImage[];
-    onImageClick: (image: GalleryImage) => void;
+    onImageClick: (image: GalleryImage, list?: any[]) => void;
     onSave: (e: React.MouseEvent, image: GalleryImage) => void;
     savedIds: Set<string>;
     subjects?: Subject[];
@@ -19,8 +19,52 @@ export const Editorial: React.FC<EditorialProps> = ({ images, onImageClick, onSa
     const [orientation, setOrientation] = useState('Any');
     const [license, setLicense] = useState('Any');
 
+    // Local state for fetched editorial images (if global state is insufficient)
+    const [fetchedImages, setFetchedImages] = useState<GalleryImage[]>([]);
+    const [isLoading, setIsLoading] = useState(false);
+
+    // Combine global images with locally fetched ones, removing duplicates
+    const allImages = useMemo(() => {
+        // Explicitly exclude 'Event' category from Editorial section
+        const globalEditorial = images.filter(i => i.category !== 'Event');
+        const map = new Map();
+        globalEditorial.forEach(img => map.set(img.id, img));
+        fetchedImages.forEach(img => map.set(img.id, img));
+        return Array.from(map.values());
+    }, [images, fetchedImages]);
+
+    // Fetch editorial images on mount if global state seems empty or we want to ensure we have them all
+    useEffect(() => {
+        const loadEditorial = async () => {
+            setIsLoading(true);
+            try {
+                const { DataService } = await import('../services/dataService');
+                // Fetch categories that actually have data, EXCLUDING 'Event'
+                // 'Upload', 'People', 'Model', 'Technology'
+                const [uploadImgs, peopleImgs, modelImgs] = await Promise.all([
+                    DataService.getByField<GalleryImage>('images', 'category', 'Upload'),
+                    DataService.getByField<GalleryImage>('images', 'category', 'People'),
+                    DataService.getByField<GalleryImage>('images', 'category', 'Model')
+                ]);
+
+                if (uploadImgs.length > 0 || peopleImgs.length > 0) {
+                    setFetchedImages([...uploadImgs, ...peopleImgs, ...modelImgs]);
+                }
+            } catch (e) {
+                console.error("Failed to load editorial images", e);
+            } finally {
+                setIsLoading(false);
+            }
+        };
+
+        // Always fetch to ensure we have data for these specific categories
+        if (allImages.length < 100) {
+            loadEditorial();
+        }
+    }, []); // Run once on mount
+
     const filteredImages = useMemo(() => {
-        let result = images;
+        let result = allImages;
 
         if (activeCategory !== 'All') {
             result = result.filter(img => img.category === activeCategory);
@@ -28,8 +72,8 @@ export const Editorial: React.FC<EditorialProps> = ({ images, onImageClick, onSa
 
         if (searchQuery.trim()) {
             const q = searchQuery.toLowerCase();
-            result = result.filter(img => 
-                img.title.toLowerCase().includes(q) || 
+            result = result.filter(img =>
+                img.title.toLowerCase().includes(q) ||
                 (img.description && img.description.toLowerCase().includes(q))
             );
         }
@@ -44,12 +88,12 @@ export const Editorial: React.FC<EditorialProps> = ({ images, onImageClick, onSa
         }
 
         return result;
-    }, [images, activeCategory, searchQuery, orientation]);
+    }, [allImages, activeCategory, searchQuery, orientation]);
 
     return (
         <div className="w-full min-h-screen bg-background animate-fade-in pb-20">
-             <div className="max-w-[1800px] mx-auto px-6 pt-12">
-                
+            <div className="max-w-[1800px] mx-auto px-6 pt-12">
+
                 <div className="mb-12">
                     <span className="text-primary font-bold text-xs tracking-widest uppercase mb-3 block">Editorial Collection</span>
                     <h1 className="text-5xl font-bold text-white mb-4 tracking-tight">Stock Images</h1>
@@ -58,7 +102,7 @@ export const Editorial: React.FC<EditorialProps> = ({ images, onImageClick, onSa
                     </p>
 
                     <div className="max-w-2xl">
-                        <GlassSearchBar 
+                        <GlassSearchBar
                             value={searchQuery}
                             onChange={setSearchQuery}
                             placeholder="Search editorial images..."
@@ -69,14 +113,14 @@ export const Editorial: React.FC<EditorialProps> = ({ images, onImageClick, onSa
 
                 <div className="border-b border-white/10 mb-8 overflow-x-auto no-scrollbar">
                     <div className="flex gap-4 pb-6 min-w-max">
-                        <button 
+                        <button
                             onClick={() => setActiveCategory('All')}
                             className={`text-sm font-medium transition-all px-6 py-2 rounded-full border ${activeCategory === 'All' ? 'text-primary bg-primary/10 border-primary/20 shadow-lg' : 'text-gray-400 border-transparent hover:text-white hover:bg-white/5'}`}
                         >
                             All Assets
                         </button>
-                        {categories.sort((a,b) => (a.order || 0) - (b.order || 0)).map(cat => (
-                            <button 
+                        {categories.sort((a, b) => (a.order || 0) - (b.order || 0)).map(cat => (
+                            <button
                                 key={cat.id}
                                 onClick={() => setActiveCategory(cat.name)}
                                 className={`text-sm font-medium transition-all px-6 py-2 rounded-full border ${activeCategory === cat.name ? 'text-primary bg-primary/10 border-primary/20 shadow-lg' : 'text-gray-400 border-transparent hover:text-white hover:bg-white/5'}`}
@@ -113,10 +157,10 @@ export const Editorial: React.FC<EditorialProps> = ({ images, onImageClick, onSa
                     </div>
 
                     <div className="flex-1">
-                        <MasonryGrid images={filteredImages} onImageClick={onImageClick} onSave={onSave} savedIds={savedIds} subjects={subjects} />
+                        <MasonryGrid media={filteredImages} onImageClick={onImageClick} onSave={onSave} savedIds={savedIds} subjects={subjects} />
                     </div>
                 </div>
-             </div>
+            </div>
         </div>
     );
 };
