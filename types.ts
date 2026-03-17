@@ -1,8 +1,8 @@
 
 export interface GalleryImage {
   id: string;
-  url: string; 
-  optimizedUrl?: string; 
+  url: string;
+  optimizedUrl?: string;
   title: string;
   description?: string;
   width: number;
@@ -10,12 +10,12 @@ export interface GalleryImage {
   isGenerated: boolean;
   createdAt: number;
   category?: string;
-  subjectId?: string; 
-  eventId?: string; 
-  collectionId?: string; 
-  price?: number; 
-  taggedSubjects?: string[]; 
-  uploaderId?: string; 
+  subjectId?: string;
+  eventId?: string;
+  collectionId?: string;
+  price?: number;
+  taggedSubjects?: string[];
+  uploaderId?: string;
   views?: number;
   downloads?: number;
 }
@@ -33,10 +33,10 @@ export interface GalleryVideo {
   subjectId?: string;
   eventId?: string;
   collectionId?: string;
-  price?: number; 
-  taggedSubjects?: string[]; 
+  price?: number;
+  taggedSubjects?: string[];
   category?: string;
-  uploaderId?: string; 
+  uploaderId?: string;
   views?: number;
   downloads?: number;
 }
@@ -61,19 +61,19 @@ export interface Campaign {
   name: string;
   status: 'Active' | 'Paused' | 'Draft' | 'Completed';
   placementContext: 'Site' | 'Collection' | 'Event' | 'Image';
-  placementId?: string; 
+  placementId?: string;
   adType: 'Image' | 'Video';
-  sourceType: 'Upload' | 'YouTube'; 
-  mediaUrl: string; 
+  sourceType: 'Upload' | 'YouTube';
+  mediaUrl: string;
   adTitle: string;
   adLink: string;
   adCTA: string;
-  duration: number; 
+  duration: number;
   budget: number;
   spent: number;
   impressions: number;
   clicks: number;
-  locationStats?: Record<string, number>; 
+  locationStats?: Record<string, number>;
   startDate: string;
   endDate: string;
 }
@@ -92,7 +92,7 @@ export interface Event {
 
 export interface Interview {
   id: string;
-  title: string;      
+  title: string;
   description?: string;
   coverImage: string;
   date: string;
@@ -104,7 +104,7 @@ export interface Interview {
 export interface Subject {
   id: string;
   name: string;
-  role: string; 
+  role: string;
   avatar: string;
   coverImage: string;
   bio: string;
@@ -114,7 +114,7 @@ export interface Subject {
     linkedin?: string;
   };
   isClaimed: boolean;
-  ownerId?: string; 
+  ownerId?: string;
   mediaConfig?: {
     [imageId: string]: {
       isHidden?: boolean;
@@ -168,7 +168,7 @@ export interface ProfileClaim {
   claimantEmail: string;
   profileName: string;
   notes: string;
-  proofUrl?: string; 
+  proofUrl?: string;
   status: 'Pending' | 'Approved' | 'Rejected';
   submittedAt: string;
 }

@@ -1,9 +1,10 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ArrowLeft, Share2, Facebook, Linkedin, Twitter, Link as LinkIcon, Check, ChevronDown } from 'lucide-react';
 import { Event, GalleryImage, Subject } from '../types';
 import { MasonryGrid } from './MasonryGrid';
 import { getOptimizedUrl } from '../services/imageOptimizer';
+import { GlassSearchBar } from './GlassSearchBar';
 
 interface EventDetailsProps {
   event: Event;
@@ -15,19 +16,44 @@ interface EventDetailsProps {
 
 export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], onBack, onImageClick, subjects }) => {
   const [copied, setCopied] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   
   // Pagination State
   const BATCH_SIZE = 40;
   const [visibleCount, setVisibleCount] = useState(BATCH_SIZE);
 
-  // Reset pagination when event changes
+  // Reset pagination when event or search changes
   useEffect(() => {
     setVisibleCount(BATCH_SIZE);
-  }, [event.id]);
+  }, [event.id, searchQuery]);
 
-  // Derived Values
-  const visibleImages = images.slice(0, visibleCount);
-  const remainingCount = Math.max(0, images.length - visibleCount);
+  // Derived Values: Filter images based on search
+  const filteredImages = useMemo(() => {
+    if (!searchQuery.trim()) return images;
+    
+    const query = searchQuery.toLowerCase();
+    
+    return images.filter(img => {
+      if (img.title?.toLowerCase().includes(query)) return true;
+      if (img.description?.toLowerCase().includes(query)) return true;
+      
+      if (subjects && img.taggedSubjects) {
+        const taggedIds = Array.isArray(img.taggedSubjects) 
+          ? img.taggedSubjects 
+          : typeof img.taggedSubjects === 'string' 
+            ? (img.taggedSubjects as string).split(',').map(s => s.trim()) 
+            : [];
+            
+        return subjects.some(sub => 
+          taggedIds.includes(sub.id) && sub.name.toLowerCase().includes(query)
+        );
+      }
+      return false;
+    });
+  }, [images, searchQuery, subjects]);
+
+  const visibleImages = filteredImages.slice(0, visibleCount);
+  const remainingCount = Math.max(0, filteredImages.length - visibleCount);
   
   // Use the production domain for the shareable link as requested
   const shareUrl = `https://www.miezeerimages.com/events/${event.slug || event.id}`;
@@ -139,12 +165,39 @@ export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], 
 
         {/* Gallery Section */}
         <div className="border-t border-white/10 pt-12">
-            <div className="flex items-center gap-3 mb-8">
-                <h2 className="text-2xl font-bold text-white">Gallery</h2>
-                <span className="bg-primary text-black text-xs font-bold px-2 py-0.5 rounded">{images.length}</span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+                <div className="flex items-center gap-3">
+                    <h2 className="text-2xl font-bold text-white">Gallery</h2>
+                    <span className="bg-primary text-black text-xs font-bold px-2 py-0.5 rounded">{filteredImages.length}</span>
+                </div>
+                
+                {/* Search Bar */}
+                <div className="w-full sm:w-auto flex-1 max-w-lg relative">
+                    <label htmlFor="event-search" className="block text-center text-sm font-bold text-gray-200 mb-2">
+                        Search for your name to find your photos
+                    </label>
+                    <GlassSearchBar 
+                        value={searchQuery}
+                        onChange={setSearchQuery}
+                        placeholder="Type your name here..."
+                        showButton={false}
+                    />
+                </div>
             </div>
             
-            <MasonryGrid images={visibleImages} onImageClick={onImageClick} subjects={subjects} contextName={event.title} />
+            {filteredImages.length === 0 ? (
+                <div className="text-center py-20 bg-white/5 rounded-2xl border border-white/10">
+                    <p className="text-gray-400 text-lg mb-2">No images found for "{searchQuery}"</p>
+                    <button 
+                        onClick={() => setSearchQuery('')}
+                        className="text-primary hover:underline text-sm font-medium transition-all"
+                    >
+                        Clear Search
+                    </button>
+                </div>
+            ) : (
+                <MasonryGrid images={visibleImages} onImageClick={onImageClick} subjects={subjects} contextName={event.title} />
+            )}
 
             {/* Load More Button */}
             {remainingCount > 0 && (

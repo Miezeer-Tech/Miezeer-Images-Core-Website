@@ -3,7 +3,7 @@ import React, { useState, useRef } from 'react';
 import { Campaign, Collection, Event, GalleryImage } from '../../types';
 import { PlayCircle, PauseCircle, Plus, X, Save, Trash2, Edit2, Calendar, DollarSign, MousePointer, Eye, Link, Video, Image as ImageIcon, Youtube, Upload, MapPin, TrendingUp, AlertCircle, Loader2, Target, Search } from 'lucide-react';
 import { DataService } from '../../services/dataService';
-import { uploadToFirebase } from '../../services/firebase'; 
+import { uploadToFirebase } from '../../services/firebase';
 import { compressImage } from '../../services/imageCompression';
 
 interface AdsTabProps {
@@ -20,7 +20,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isUploading, setIsUploading] = useState(false);
-    
+
     // Search state for Image targeting
     const [imageSearch, setImageSearch] = useState('');
 
@@ -77,7 +77,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
             setEditingId(campaign.id);
             setFormData(campaign);
             setSelectedFile(null);
-            
+
             // Pre-fill search if image targeting
             if (campaign.placementContext === 'Image' && campaign.placementId) {
                 const img = images.find(i => i.id === campaign.placementId);
@@ -92,7 +92,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsUploading(true);
-        
+
         try {
             let finalUrl = formData.mediaUrl || '';
 
@@ -100,7 +100,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
             if (selectedFile && formData.sourceType === 'Upload') {
                 try {
                     const bucket = formData.adType === 'Video' ? 'videos' : 'images';
-                    
+
                     // TRANSFORM: Compress if Image
                     let fileToUpload = selectedFile;
                     if (bucket === 'images' && selectedFile.type.startsWith('image/')) {
@@ -145,7 +145,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
     };
 
     const handleDelete = async (id: string) => {
-        if(window.confirm("Are you sure you want to delete this campaign?")) {
+        if (window.confirm("Are you sure you want to delete this campaign?")) {
             await DataService.delete('campaigns', id);
             setCampaigns(campaigns.filter(c => c.id !== id));
         }
@@ -172,13 +172,13 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
 
         let newStatus: Campaign['status'] = 'Active';
         if (campaign.status === 'Active') newStatus = 'Paused';
-        
+
         await DataService.update('campaigns', id, { status: newStatus });
         setCampaigns(campaigns.map(c => c.id === id ? { ...c, status: newStatus } : c));
     };
 
     const getStatusColor = (status: string) => {
-        switch(status) {
+        switch (status) {
             case 'Active': return 'bg-green-500/10 text-green-400 border-green-500/20';
             case 'Draft': return 'bg-gray-500/10 text-gray-400 border-gray-500/20';
             case 'Paused': return 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20';
@@ -189,12 +189,12 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
 
     const getTargetName = (camp: Campaign) => {
         if (camp.placementContext === 'Site') return 'Entire Site';
-        
+
         if (camp.placementContext === 'Collection') {
             const col = collections.find(c => c.id === camp.placementId);
             return col ? `Collection: ${col.title}` : 'Unknown Collection';
         }
-        
+
         if (camp.placementContext === 'Event') {
             const evt = events.find(e => e.id === camp.placementId);
             return evt ? `Event: ${evt.title}` : 'Unknown Event';
@@ -217,10 +217,10 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                 videoId = url.split('youtu.be/')[1];
             }
             if (videoId) {
-              return `https://www.youtube.com/embed/${videoId}`;
+                return `https://www.youtube.com/embed/${videoId}`;
             }
         } catch (e) { return ''; }
-        return ''; 
+        return '';
     };
 
     const calculateCTR = (clicks: number, impressions: number) => {
@@ -237,12 +237,12 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
 
     return (
         <div className="space-y-6 animate-fade-in relative">
-             <div className="flex justify-between items-center">
+            <div className="flex justify-between items-center">
                 <div>
                     <h3 className="text-2xl font-bold text-white">Ad Campaigns</h3>
                     <p className="text-gray-400 text-sm">Manage video and display advertising across the platform.</p>
                 </div>
-                <button 
+                <button
                     onClick={() => handleOpenModal()}
                     className="bg-primary hover:bg-green-500 text-black font-bold px-6 py-2 rounded-xl flex items-center gap-2 transition-colors shadow-lg shadow-primary/20"
                 >
@@ -253,21 +253,21 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {campaigns.map(camp => (
                     <div key={camp.id} className="bg-surface border border-white/5 rounded-2xl p-6 hover:border-white/20 transition-all group relative overflow-hidden flex flex-col">
-                         {/* Type Indicator */}
-                         <div className="absolute top-0 right-0 p-3">
-                             {camp.adType === 'Video' ? (
-                                 <div className="bg-red-500/20 text-red-400 p-2 rounded-lg"><Video size={16} /></div>
-                             ) : (
-                                 <div className="bg-blue-500/20 text-blue-400 p-2 rounded-lg"><ImageIcon size={16} /></div>
-                             )}
-                         </div>
+                        {/* Type Indicator */}
+                        <div className="absolute top-0 right-0 p-3">
+                            {camp.adType === 'Video' ? (
+                                <div className="bg-red-500/20 text-red-400 p-2 rounded-lg"><Video size={16} /></div>
+                            ) : (
+                                <div className="bg-blue-500/20 text-blue-400 p-2 rounded-lg"><ImageIcon size={16} /></div>
+                            )}
+                        </div>
 
                         <div className="flex justify-between items-start mb-4">
                             <div className={`px-3 py-1 rounded-full text-xs font-bold border uppercase tracking-wider ${getStatusColor(camp.status)}`}>
                                 {camp.status}
                             </div>
                         </div>
-                        
+
                         <h4 className="text-xl font-bold text-white mb-1 line-clamp-1">{camp.name}</h4>
                         <div className="flex flex-col gap-1 mb-6 border-b border-white/5 pb-4">
                             <p className="text-xs text-gray-400 flex items-center gap-1.5">
@@ -280,7 +280,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
 
                         {/* Metrics Grid */}
                         <div className="grid grid-cols-4 gap-2 mb-6">
-                             <div className="bg-white/5 p-3 rounded-lg text-center">
+                            <div className="bg-white/5 p-3 rounded-lg text-center">
                                 <span className="block text-gray-500 text-[10px] uppercase font-bold mb-1">Views</span>
                                 <span className="text-white font-bold text-sm">{camp.impressions.toLocaleString()}</span>
                             </div>
@@ -299,35 +299,35 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                         </div>
 
                         <div className="mt-auto flex gap-2">
-                             <button 
+                            <button
                                 onClick={() => handleOpenModal(camp)}
                                 className="flex-1 bg-white/5 hover:bg-white/10 border border-white/10 py-2.5 rounded-xl text-sm font-medium transition-colors flex items-center justify-center gap-2"
                             >
                                 <Edit2 size={14} /> Edit
                             </button>
-                            <button 
+                            <button
                                 onClick={() => handleDelete(camp.id)}
                                 className="px-4 bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/20 rounded-xl transition-colors"
                             >
                                 <Trash2 size={18} />
                             </button>
-                             {camp.status === 'Active' ? (
-                                <button 
+                            {camp.status === 'Active' ? (
+                                <button
                                     onClick={() => toggleStatus(camp.id)}
                                     className="px-4 bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-500 border border-yellow-500/20 rounded-xl transition-colors"
                                     title="Pause Campaign"
                                 >
                                     <PauseCircle size={20} />
                                 </button>
-                             ) : (
-                                <button 
+                            ) : (
+                                <button
                                     onClick={() => toggleStatus(camp.id)}
                                     className="px-4 bg-green-500/10 hover:bg-green-500/20 text-green-500 border border-green-500/20 rounded-xl transition-colors"
                                     title="Activate Campaign"
                                 >
                                     <PlayCircle size={20} />
                                 </button>
-                             )}
+                            )}
                         </div>
                     </div>
                 ))}
@@ -345,17 +345,17 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                 <X size={20} />
                             </button>
                         </div>
-                        
+
                         <form onSubmit={handleSave} className="p-6 space-y-6">
                             {/* Basics */}
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="col-span-2">
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Campaign Name</label>
-                                    <input type="text" required value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" placeholder="e.g. Summer Sale" />
+                                    <input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" placeholder="e.g. Summer Sale" />
                                 </div>
                                 <div>
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Status</label>
-                                    <select value={formData.status} onChange={(e) => setFormData({...formData, status: e.target.value as any})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
+                                    <select value={formData.status} onChange={(e) => setFormData({ ...formData, status: e.target.value as any })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none">
                                         <option value="Draft">Draft</option>
                                         <option value="Active">Active</option>
                                         <option value="Paused">Paused</option>
@@ -364,16 +364,16 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                 </div>
                                 <div>
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Targeting Type</label>
-                                    <select 
-                                        value={formData.placementContext} 
+                                    <select
+                                        value={formData.placementContext}
                                         onChange={(e) => {
                                             setFormData({
-                                                ...formData, 
+                                                ...formData,
                                                 placementContext: e.target.value as any,
                                                 placementId: '' // Reset ID on context change
                                             });
                                             setImageSearch('');
-                                        }} 
+                                        }}
                                         className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none"
                                     >
                                         <option value="Site">Run of Site (All)</option>
@@ -389,11 +389,11 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                         <label className="block text-xs font-bold text-primary uppercase mb-2">
                                             Select {formData.placementContext}
                                         </label>
-                                        
+
                                         {formData.placementContext === 'Collection' && (
-                                            <select 
-                                                value={formData.placementId || ''} 
-                                                onChange={(e) => setFormData({...formData, placementId: e.target.value})} 
+                                            <select
+                                                value={formData.placementId || ''}
+                                                onChange={(e) => setFormData({ ...formData, placementId: e.target.value })}
                                                 className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none"
                                             >
                                                 <option value="">-- Choose Collection --</option>
@@ -402,9 +402,9 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                         )}
 
                                         {formData.placementContext === 'Event' && (
-                                            <select 
-                                                value={formData.placementId || ''} 
-                                                onChange={(e) => setFormData({...formData, placementId: e.target.value})} 
+                                            <select
+                                                value={formData.placementId || ''}
+                                                onChange={(e) => setFormData({ ...formData, placementId: e.target.value })}
                                                 className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none"
                                             >
                                                 <option value="">-- Choose Event --</option>
@@ -416,9 +416,9 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                             <div className="relative">
                                                 <div className="flex items-center gap-2 mb-2">
                                                     <Search size={16} className="text-gray-500" />
-                                                    <input 
-                                                        type="text" 
-                                                        placeholder="Search image by title..." 
+                                                    <input
+                                                        type="text"
+                                                        placeholder="Search image by title..."
                                                         value={imageSearch}
                                                         onChange={(e) => setImageSearch(e.target.value)}
                                                         className="flex-1 bg-black/40 border border-white/10 rounded-lg p-2 text-white focus:border-primary outline-none text-sm"
@@ -427,10 +427,10 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                                 {imageSearch && !formData.placementId && (
                                                     <div className="absolute z-10 w-full bg-black border border-white/10 rounded-lg max-h-40 overflow-y-auto mt-1 shadow-xl">
                                                         {filteredImagesForTargeting.length > 0 ? filteredImagesForTargeting.map(img => (
-                                                            <div 
+                                                            <div
                                                                 key={img.id}
                                                                 onClick={() => {
-                                                                    setFormData({...formData, placementId: img.id});
+                                                                    setFormData({ ...formData, placementId: img.id });
                                                                     setImageSearch(img.title);
                                                                 }}
                                                                 className="flex items-center gap-3 p-2 hover:bg-white/10 cursor-pointer"
@@ -448,10 +448,10 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                                         <span className="text-xs text-primary font-bold truncate flex-1">
                                                             ID: {formData.placementId}
                                                         </span>
-                                                        <button 
+                                                        <button
                                                             type="button"
                                                             onClick={() => {
-                                                                setFormData({...formData, placementId: ''});
+                                                                setFormData({ ...formData, placementId: '' });
                                                                 setImageSearch('');
                                                             }}
                                                             className="text-primary hover:text-white"
@@ -469,21 +469,21 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                             {/* Creative Config */}
                             <div className="p-4 bg-white/5 rounded-xl border border-white/10 space-y-4">
                                 <h4 className="font-bold text-white text-sm border-b border-white/10 pb-2 mb-2">Ad Creative</h4>
-                                
+
                                 <div className="grid grid-cols-2 gap-4">
                                     <div>
                                         <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Ad Type</label>
                                         <div className="flex gap-2">
-                                            <button type="button" onClick={() => setFormData({...formData, adType: 'Image'})} className={`flex-1 py-2 rounded-lg border text-sm font-medium ${formData.adType === 'Image' ? 'bg-primary text-black border-primary' : 'bg-transparent text-gray-400 border-white/10'}`}>Image</button>
-                                            <button type="button" onClick={() => setFormData({...formData, adType: 'Video'})} className={`flex-1 py-2 rounded-lg border text-sm font-medium ${formData.adType === 'Video' ? 'bg-primary text-black border-primary' : 'bg-transparent text-gray-400 border-white/10'}`}>Video</button>
+                                            <button type="button" onClick={() => setFormData({ ...formData, adType: 'Image' })} className={`flex-1 py-2 rounded-lg border text-sm font-medium ${formData.adType === 'Image' ? 'bg-primary text-black border-primary' : 'bg-transparent text-gray-400 border-white/10'}`}>Image</button>
+                                            <button type="button" onClick={() => setFormData({ ...formData, adType: 'Video' })} className={`flex-1 py-2 rounded-lg border text-sm font-medium ${formData.adType === 'Video' ? 'bg-primary text-black border-primary' : 'bg-transparent text-gray-400 border-white/10'}`}>Video</button>
                                         </div>
                                     </div>
                                     {formData.adType === 'Video' && (
-                                         <div>
+                                        <div>
                                             <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Video Source</label>
                                             <div className="flex gap-2">
-                                                <button type="button" onClick={() => setFormData({...formData, sourceType: 'Upload'})} className={`flex-1 py-2 rounded-lg border text-sm font-medium ${formData.sourceType === 'Upload' ? 'bg-white/20 text-white border-white/30' : 'bg-transparent text-gray-400 border-white/10'}`}>File Upload</button>
-                                                <button type="button" onClick={() => setFormData({...formData, sourceType: 'YouTube'})} className={`flex-1 py-2 rounded-lg border text-sm font-medium ${formData.sourceType === 'YouTube' ? 'bg-red-500/20 text-red-400 border-red-500/30' : 'bg-transparent text-gray-400 border-white/10'}`}>YouTube</button>
+                                                <button type="button" onClick={() => setFormData({ ...formData, sourceType: 'Upload' })} className={`flex-1 py-2 rounded-lg border text-sm font-medium ${formData.sourceType === 'Upload' ? 'bg-white/20 text-white border-white/30' : 'bg-transparent text-gray-400 border-white/10'}`}>File Upload</button>
+                                                <button type="button" onClick={() => setFormData({ ...formData, sourceType: 'YouTube' })} className={`flex-1 py-2 rounded-lg border text-sm font-medium ${formData.sourceType === 'YouTube' ? 'bg-red-500/20 text-red-400 border-red-500/30' : 'bg-transparent text-gray-400 border-white/10'}`}>YouTube</button>
                                             </div>
                                         </div>
                                     )}
@@ -493,21 +493,21 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">
                                         {formData.adType === 'Image' ? 'Image Source' : formData.sourceType === 'YouTube' ? 'YouTube Link' : 'Video File'}
                                     </label>
-                                    
+
                                     {/* Upload Input for File based Image or Video */}
                                     {(formData.adType === 'Image' || formData.sourceType === 'Upload') && formData.sourceType !== 'YouTube' ? (
                                         <div className="border-2 border-dashed border-white/10 rounded-xl p-6 text-center hover:border-primary/50 transition-colors bg-white/5 cursor-pointer" onClick={() => fileInputRef.current?.click()}>
-                                            <input 
-                                                type="file" 
+                                            <input
+                                                type="file"
                                                 ref={fileInputRef}
-                                                className="hidden" 
+                                                className="hidden"
                                                 accept={formData.adType === 'Image' ? 'image/*' : 'video/*'}
                                                 onChange={handleFileChange}
                                             />
                                             {formData.mediaUrl && formData.mediaUrl.startsWith('blob:') ? (
                                                 <div className="flex items-center justify-center gap-2">
-                                                     <div className="text-primary font-bold text-sm">File Selected</div>
-                                                     <div className="text-xs text-gray-500">(Click to change)</div>
+                                                    <div className="text-primary font-bold text-sm">File Selected</div>
+                                                    <div className="text-xs text-gray-500">(Click to change)</div>
                                                 </div>
                                             ) : (
                                                 <div className="flex flex-col items-center">
@@ -520,12 +520,12 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                     ) : (
                                         <div className="relative">
                                             {formData.sourceType === 'YouTube' ? <Youtube size={18} className="absolute left-3 top-3 text-red-400" /> : <Link size={18} className="absolute left-3 top-3 text-gray-500" />}
-                                            <input 
-                                                type="text" 
-                                                required 
-                                                value={formData.mediaUrl} 
-                                                onChange={(e) => setFormData({...formData, mediaUrl: e.target.value})} 
-                                                className="w-full bg-black/40 border border-white/10 rounded-lg py-3 pl-10 pr-3 text-white focus:border-primary outline-none" 
+                                            <input
+                                                type="text"
+                                                required
+                                                value={formData.mediaUrl}
+                                                onChange={(e) => setFormData({ ...formData, mediaUrl: e.target.value })}
+                                                className="w-full bg-black/40 border border-white/10 rounded-lg py-3 pl-10 pr-3 text-white focus:border-primary outline-none"
                                                 placeholder={formData.sourceType === 'YouTube' ? 'https://youtube.com/watch?v=...' : 'https://...'}
                                             />
                                         </div>
@@ -537,12 +537,12 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                             {formData.adType === 'Video' ? (
                                                 formData.sourceType === 'YouTube' ? (
                                                     <div className="aspect-video w-full">
-                                                        <iframe 
-                                                            width="100%" 
-                                                            height="100%" 
-                                                            src={getYouTubeEmbedUrl(formData.mediaUrl!)} 
-                                                            frameBorder="0" 
-                                                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                                                        <iframe
+                                                            width="100%"
+                                                            height="100%"
+                                                            src={getYouTubeEmbedUrl(formData.mediaUrl!)}
+                                                            frameBorder="0"
+                                                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                                                             allowFullScreen
                                                         ></iframe>
                                                     </div>
@@ -558,24 +558,24 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-4">
-                                     <div>
+                                    <div>
                                         <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Headline</label>
-                                        <input type="text" value={formData.adTitle} onChange={(e) => setFormData({...formData, adTitle: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" placeholder="Big Sale!" />
+                                        <input type="text" value={formData.adTitle} onChange={(e) => setFormData({ ...formData, adTitle: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" placeholder="Big Sale!" />
                                     </div>
                                     <div>
                                         <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Click-through URL</label>
-                                        <input type="text" value={formData.adLink} onChange={(e) => setFormData({...formData, adLink: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" placeholder="https://mysite.com" />
+                                        <input type="text" value={formData.adLink} onChange={(e) => setFormData({ ...formData, adLink: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" placeholder="https://mysite.com" />
                                     </div>
                                 </div>
-                                
+
                                 <div className="grid grid-cols-2 gap-4">
-                                     <div>
+                                    <div>
                                         <label className="block text-xs font-bold text-gray-500 uppercase mb-2">CTA Text</label>
-                                        <input type="text" value={formData.adCTA} onChange={(e) => setFormData({...formData, adCTA: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" placeholder="Shop Now" />
+                                        <input type="text" value={formData.adCTA} onChange={(e) => setFormData({ ...formData, adCTA: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" placeholder="Shop Now" />
                                     </div>
                                     <div>
                                         <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Duration (Seconds)</label>
-                                        <input type="number" min="5" value={formData.duration} onChange={(e) => setFormData({...formData, duration: parseInt(e.target.value)})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" />
+                                        <input type="number" min="5" value={formData.duration} onChange={(e) => setFormData({ ...formData, duration: parseInt(e.target.value) })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" />
                                     </div>
                                 </div>
                             </div>
@@ -584,22 +584,22 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                             <div className="grid grid-cols-3 gap-4">
                                 <div>
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Budget</label>
-                                    <input type="number" value={formData.budget} onChange={(e) => setFormData({...formData, budget: parseInt(e.target.value)})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" />
+                                    <input type="number" value={formData.budget} onChange={(e) => setFormData({ ...formData, budget: parseInt(e.target.value) })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" />
                                 </div>
                                 <div>
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">Start Date</label>
-                                    <input type="date" value={formData.startDate} onChange={(e) => setFormData({...formData, startDate: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" />
+                                    <input type="date" value={formData.startDate} onChange={(e) => setFormData({ ...formData, startDate: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" />
                                 </div>
                                 <div>
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">End Date</label>
-                                    <input type="date" value={formData.endDate} onChange={(e) => setFormData({...formData, endDate: e.target.value})} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" />
+                                    <input type="date" value={formData.endDate} onChange={(e) => setFormData({ ...formData, endDate: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none" />
                                 </div>
                             </div>
 
                             <div className="flex gap-3 pt-4 border-t border-white/10">
                                 <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 py-3 rounded-xl font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-colors">Cancel</button>
-                                <button 
-                                    type="submit" 
+                                <button
+                                    type="submit"
                                     disabled={isUploading}
                                     className="flex-1 bg-primary hover:bg-green-500 text-black font-bold py-3 rounded-xl transition-colors flex items-center justify-center gap-2"
                                 >
