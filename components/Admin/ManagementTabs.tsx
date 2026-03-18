@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { Event, Interview, GalleryImage, GalleryVideo, Subject, ProfileClaim, User } from '../../types';
 import { Search, Plus, Edit2, Trash2, X, Save, Upload, Link as LinkIcon, Loader2, CheckCircle, XCircle, ShieldCheck, User as UserIcon, Calendar, Video, ArrowLeft, FileVideo, ShieldAlert, Database, Tag } from 'lucide-react';
 import { DataService } from '../../services/dataService';
@@ -568,7 +569,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                 </div>
 
                 {/* Bulk Actions Floating Bar */}
-                {selectedItemIds.size > 0 && (
+                {selectedItemIds.size > 0 && typeof document !== 'undefined' && createPortal(
                     <div className="fixed bottom-8 left-1/2 -translate-x-1/2 bg-surface/90 backdrop-blur-xl border border-primary/30 p-4 rounded-2xl shadow-2xl z-[90] flex items-center gap-6 animate-slide-up border-b-4 border-b-primary">
                         <div className="flex flex-col">
                             <span className="text-primary font-bold">{selectedItemIds.size} assets selected</span>
@@ -597,7 +598,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                         >
                             <X size={20} />
                         </button>
-                    </div>
+                    </div>, document.body
                 )}
 
                 {isBulkUploading ? (

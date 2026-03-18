@@ -1,5 +1,5 @@
-
 import React, { useState, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { GalleryImage, GalleryVideo, Subject, Collection, Event, Category, Interview } from '../../types';
 import { Search, Plus, Edit2, Trash2, X, Save, Image as ImageIcon, Upload, Link as LinkIcon, FileVideo, User, Loader2, Layers, Calendar, Zap, AlertTriangle, CheckCircle, LayoutList, Grid, Tag, Files } from 'lucide-react';
 import { getDb, uploadToFirebase } from '../../services/firebase';
@@ -636,7 +636,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
             )}
 
             {/* Selection Action Bar */}
-            {selectedIds.size > 0 && (
+            {selectedIds.size > 0 && typeof document !== 'undefined' && createPortal(
                 <div className="fixed bottom-8 left-1/2 -translate-x-1/2 bg-surface/90 backdrop-blur-xl border border-primary/30 p-4 rounded-2xl shadow-2xl z-[90] flex items-center gap-6 animate-slide-up border-b-4 border-b-primary">
                     <div className="flex flex-col">
                         <span className="text-primary font-bold">{selectedIds.size} assets selected</span>
@@ -660,7 +660,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                     >
                         <X size={20} />
                     </button>
-                </div>
+                </div>, document.body
             )}
 
             {/* Asset Upload Modal */}
