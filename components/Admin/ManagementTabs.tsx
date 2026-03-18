@@ -564,29 +564,41 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                         <h2 className="text-2xl font-bold text-white">Manage Content</h2>
                         <p className="text-gray-400 text-sm">{managedItem.title} ({associatedItems.length} items)</p>
                     </div>
-                    {selectedItemIds.size > 0 && (
-                        <div className="flex items-center gap-3 animate-slide-in">
-                            <span className="text-sm font-bold text-primary bg-primary/10 px-3 py-1.5 rounded-full border border-primary/20">{selectedItemIds.size} Selected</span>
+                    {/* Action bar moved to fixed bottom floating panel */}
+                </div>
+
+                {/* Bulk Actions Floating Bar */}
+                {selectedItemIds.size > 0 && (
+                    <div className="fixed bottom-8 left-1/2 -translate-x-1/2 bg-surface/90 backdrop-blur-xl border border-primary/30 p-4 rounded-2xl shadow-2xl z-[90] flex items-center gap-6 animate-slide-up border-b-4 border-b-primary">
+                        <div className="flex flex-col">
+                            <span className="text-primary font-bold">{selectedItemIds.size} assets selected</span>
+                            <span className="text-[10px] text-gray-500 uppercase font-bold tracking-widest">Bulk Actions Available</span>
+                        </div>
+
+                        <div className="h-8 w-px bg-white/10" />
+
+                        <div className="flex gap-2">
                             <button
                                 onClick={() => {
                                     setBulkTagSubjectId('');
                                     setSubjectSearch('');
                                     setIsBulkTagModalOpen(true);
                                 }}
-                                className="flex items-center gap-2 px-4 py-2 bg-primary text-black font-bold rounded-xl hover:bg-green-500 transition-colors shadow-lg shadow-primary/20"
+                                className="bg-primary hover:bg-green-500 text-black font-bold px-4 py-2 rounded-xl flex items-center gap-2 transition-all shadow-lg text-sm"
                             >
-                                <Tag size={18} /> Bulk Tag
-                            </button>
-                            <button
-                                onClick={() => setSelectedItemIds(new Set())}
-                                className="p-2 text-gray-400 hover:text-white transition-colors"
-                                title="Clear Selection"
-                            >
-                                <XCircle size={24} />
+                                <Tag size={16} /> Bulk Tag
                             </button>
                         </div>
-                    )}
-                </div>
+
+                        <button
+                            onClick={() => setSelectedItemIds(new Set())}
+                            className="p-2 hover:bg-white/10 rounded-full text-gray-400 hover:text-white" 
+                            title="Clear Selection"
+                        >
+                            <X size={20} />
+                        </button>
+                    </div>
+                )}
 
                 {isBulkUploading ? (
                     <div className="border-2 border-white/10 rounded-2xl p-12 flex flex-col items-center justify-center text-center bg-white/5 animate-pulse">
