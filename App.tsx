@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, Suspense, lazy, useMemo } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Routes, Route, useNavigate, useLocation, useParams } from 'react-router-dom';
 
@@ -114,10 +114,38 @@ const EventDetailsWrapper = ({ events, images, onImageClick, subjects, navigate,
     }
   }, [slug, event, isFetching]);
 
+  // Memoize eventImages so a new array is NOT created on every App.tsx re-render
+  // (App.tsx re-renders whenever the Firestore settings listener fires, even without
+  // image data changing, which was causing filteredImages to re-sort mid-scroll)
+  const eventImages = useMemo(() => {
+    if (!images || !event?.id) return [];
+    
+    // FINAL GATEKEEPER DEDUP: Ensure no duplicate photos reach the event gallery.
+    // We deduplicate by base URL (ignoring tokens) primarily, then fallback to ID.
+    const seen = new Set<string>();
+    return images
+      .filter((i: GalleryImage) => i.eventId === event.id)
+      .filter(img => {
+        // High-priority dedup by filename (DSC09XXX) if available
+        const filename = (img.title && img.title.toUpperCase().startsWith('DSC')) 
+          ? img.title.toUpperCase().split('.')[0] 
+          : null;
+          
+        const rawUrl = img.url || img.optimizedUrl;
+        const urlKey = rawUrl ? rawUrl.split('?')[0] : null;
+        
+        const key = filename || urlKey || img.id;
+        
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [images, event?.id]);
+
   if (!event && (!isDataLoaded || isFetching)) return <LoadingFallback />;
   if (!event) return <NotFound onNavigate={onNavigate} />;
 
-  const eventImages = (images || []).filter((i: GalleryImage) => i.eventId === event.id);
   return <EventDetails event={event} images={eventImages} onBack={() => navigate(-1)} onImageClick={onImageClick} subjects={subjects} />;
 };
 
@@ -508,7 +536,22 @@ export const App: React.FC = () => {
           return { ...c, count: collectionImages.length };
         });
 
-        setImages(imgs);
+        // Deduplicate images at the source (App.tsx state) to ensure no component 
+        // receives redundant data. 
+        // CRITICAL: We deduplicate by the base URL (ignoring tokens/query params)
+        // to catch cases where the same photo was uploaded twice or has different access tokens.
+        const seenKeys = new Set<string>();
+        const uniqueImages = imgs.filter(img => {
+          // Priority: 1. Cleaned original URL, 2. Cleaned optimized URL, 3. ID
+          const rawUrl = img.url || img.optimizedUrl;
+          const key = rawUrl ? rawUrl.split('?')[0] : img.id;
+          
+          if (seenKeys.has(key)) return false;
+          seenKeys.add(key);
+          return true;
+        });
+
+        setImages(uniqueImages);
         setVideos(vids);
         setEvents(syncedEvents);
         setInterviews(syncedInterviews);

@@ -15,11 +15,6 @@ interface EventDetailsProps {
 }
 
 export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], onBack, onImageClick, subjects }) => {
-   // Defensive guard: if event is somehow undefined, show loading
-   if (!event) {
-      return <div className="flex items-center justify-center min-h-[400px]"><div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin"></div></div>;
-   }
-
    const [copied, setCopied] = useState(false);
 
    // Pagination State
@@ -31,50 +26,41 @@ export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], 
       setVisibleCount(BATCH_SIZE);
 
       // Track event view in analytics
-      if (event.id) {
+      if (event?.id) {
          import('../services/analyticsService').then(({ AnalyticsService }) => {
             AnalyticsService.trackView('events', event.id);
          });
       }
-   }, [event.id]);
+   }, [event?.id]);
 
-   // Data Fetching State
-   const [fetchedImages, setFetchedImages] = useState<GalleryImage[]>([]);
-   const [isLoading, setIsLoading] = useState(false);
+   // IMPORTANT: App.tsx already fetches ALL images with no limit.
+   // The secondary fetch was causing a mid-scroll data switch:
+   // when it resolved it injected images with no createdAt (sorted to position 0),
+   // shifting the whole list and making already-seen images reappear. Removed.
+    const displayImages = useMemo(() => {
+       // FINAL SAFETY DEDUP: Ensure no redundant image records reach the gallery.
+       // We prioritize DSC filenames as unique keys, then fallback to base URL.
+       const seen = new Set<string>();
+       return images.filter(img => {
+          const filename = (img.title && img.title.toUpperCase().startsWith('DSC')) 
+            ? img.title.toUpperCase().split('.')[0] 
+            : null;
+            
+          const rawUrl = img.url || img.optimizedUrl;
+          const urlKey = rawUrl ? rawUrl.split('?')[0] : null;
+          
+          const key = filename || urlKey || img.id;
+          
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+       });
+    }, [images]);
 
-   // Combine props images with fetched images (deduplicated)
-   // If props images are provided, they take precedence (assuming they are fresher or managed by parent)
-   // But if props are empty, use fetched.
-   // Combine props images with fetched images
-   // If we have fetched full details, use them. Otherwise use props (which might be partial).
-   const displayImages = fetchedImages.length > 0 ? fetchedImages : images;
-
-   useEffect(() => {
-      const fetchMissingImages = async () => {
-         const reportedCount = event.imageCount || 0;
-         const currentCount = images.length;
-
-         // Fetch if we have no images OR if we have fewer than expected
-         if (event.id && (currentCount === 0 || (reportedCount > 0 && currentCount < reportedCount))) {
-            setIsLoading(true);
-            try {
-               // Lazy load DataService to avoid circular deps if any
-               const { DataService } = await import('../services/dataService');
-               const result = await DataService.getByField<GalleryImage>('images', 'eventId', event.id);
-
-               if (result && result.length > 0) {
-                  console.log(`[EventDetails] Fetched ${result.length} images for event ${event.id}`);
-                  setFetchedImages(result);
-               }
-            } catch (err) {
-               console.error("[EventDetails] Failed to fetch images", err);
-            } finally {
-               setIsLoading(false);
-            }
-         }
-      };
-      fetchMissingImages();
-   }, [event.id, images.length, event.imageCount]);
+   // Defensive guard: move AFTER hooks to satisfy Rules of Hooks (Fixes Error #310)
+   if (!event) {
+      return <div className="flex items-center justify-center min-h-[400px]"><div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin"></div></div>;
+   }
 
    const handleLoadMore = () => {
       setVisibleCount(prev => prev + BATCH_SIZE);
@@ -85,11 +71,27 @@ export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], 
 
    // Derived Values: Filter images based on search
    const filteredImages = useMemo(() => {
-      if (!searchQuery.trim()) return displayImages;
+      // Safety dedup by ID — prevents any duplicate document from appearing twice in the grid
+      const idSeen = new Set<string>();
+      const unique = displayImages.filter(img => {
+         if (idSeen.has(img.id)) return false;
+         idSeen.add(img.id);
+         return true;
+      });
+
+      // Sort oldest-first. 
+      // CRITICAL: Use image.id as a stable tiebreaker. This prevents 
+      // already-rendered images from shifting positions when they share 
+      // the exact same createdAt timestamp (common in batch uploads).
+      const baseImages = [...unique].sort((a, b) => 
+        (a.createdAt || 0) - (b.createdAt || 0) || a.id.localeCompare(b.id)
+      );
+
+      if (!searchQuery.trim()) return baseImages;
       
       const query = searchQuery.toLowerCase();
       
-      return displayImages.filter(img => {
+      return baseImages.filter(img => {
          if (img.title?.toLowerCase().includes(query)) return true;
          if (img.description?.toLowerCase().includes(query)) return true;
          

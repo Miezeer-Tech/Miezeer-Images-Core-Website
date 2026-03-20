@@ -124,6 +124,9 @@ export const SubjectProfile: React.FC<SubjectProfileProps> = ({ subject, images,
         return [...displayImages, ...allVideos].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     }, [displayImages, allVideos]);
 
+    // Use subject.avatar if available, otherwise fallback to the first tagged image
+    const displayAvatar = subject.avatar || (displayImages.length > 0 ? (displayImages[0].optimizedUrl || displayImages[0].url) : null);
+
     return (
         <div className="min-h-screen bg-background text-white relative">
 
@@ -185,9 +188,9 @@ export const SubjectProfile: React.FC<SubjectProfileProps> = ({ subject, images,
 
                     {/* Avatar - High Contrast */}
                     <div className="w-48 h-48 md:w-64 md:h-64 rounded-[3.5rem] bg-surface flex-shrink-0 overflow-hidden shadow-[0_30px_60px_-15px_rgba(0,0,0,0.7)] border-4 border-white/5 relative group transform transition-transform duration-700 hover:scale-105">
-                        {subject.avatar ? (
+                        {displayAvatar ? (
                             <img
-                                src={getOptimizedUrl(subject.avatar, 800)}
+                                src={getOptimizedUrl(displayAvatar, 800)}
                                 alt={subject.name}
                                 className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                             />

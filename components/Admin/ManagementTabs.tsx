@@ -52,6 +52,11 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
     const [editingAsset, setEditingAsset] = useState<any | null>(null);
     const [subjectSearch, setSubjectSearch] = useState('');
 
+    // --- Subject Creation from Tagging State ---
+    const [isCreateSubjectModalOpen, setIsCreateSubjectModalOpen] = useState(false);
+    const [newSubjectFormData, setNewSubjectFormData] = useState<any>({});
+    const [subjectCreationContext, setSubjectCreationContext] = useState<'single'|'bulk'|null>(null);
+
     const resetForm = () => {
         setFormData({});
         setEditingId(null);
@@ -396,44 +401,77 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
         }
     };
 
-    const handleCreateAndTagSubject = async () => {
-        if (!subjectSearch.trim() || !editingAsset) return;
+    const openCreateSubjectModal = (context: 'single' | 'bulk') => {
+        if (!subjectSearch.trim()) return;
+        setNewSubjectFormData({
+            name: subjectSearch.trim(),
+            role: '',
+            bio: '',
+            avatar: '',
+            coverImage: '',
+            socials: { instagram: '', twitter: '', linkedin: '' }
+        });
+        setSubjectCreationContext(context);
+        setIsCreateSubjectModalOpen(true);
+    };
+
+    const handleNewSubjectFileUpload = async (file: File, fieldName: string) => {
+        if (!file) return;
+        setUploadingField(fieldName);
+        try {
+            let fileToUpload = file;
+            if (file.type.startsWith('image/')) {
+                const compressed = await compressImage(file, { maxWidth: 1200, outputFormat: 'image/webp' });
+                fileToUpload = compressed.file;
+            }
+            const url = await uploadToFirebase(fileToUpload, 'images');
+            setNewSubjectFormData((prev: any) => ({ ...prev, [fieldName]: url }));
+        } catch (error) {
+            console.error("Upload failed", error);
+            alert("Upload failed. Please try again.");
+        } finally {
+            setUploadingField(null);
+        }
+    };
+
+    const handleSaveNewSubject = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setIsUploading(true);
 
         try {
-            const subjectName = subjectSearch.trim();
-            const newSubject = {
-                name: subjectName,
-                role: 'Subject',
-                status: 'Active',
+            const payload = {
+                ...newSubjectFormData,
+                slug: newSubjectFormData.name.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').trim(),
                 isClaimed: false,
-                slug: subjectName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''),
-                bio: '',
-                avatar: '',
-                coverImage: '',
-                socials: { instagram: '', twitter: '', linkedin: '' }
+                status: 'Active'
             };
 
-            const created = await DataService.create('subjects', newSubject);
+            const created = await DataService.create('subjects', payload);
             if (created) {
                 const typedCreated = created as Subject;
                 setters.setSubjects(prev => [typedCreated, ...prev]);
 
-                // Automatically tag the new subject to the current asset
-                const currentTags = editingAsset.taggedSubjects || [];
-                setEditingAsset({
-                    ...editingAsset,
-                    taggedSubjects: [...currentTags, typedCreated.id]
-                });
-
-                setSubjectSearch('');
-                alert(`Created and tagged new subject: ${subjectName}`);
-                return typedCreated; // Return the created subject
+                if (subjectCreationContext === 'single' && editingAsset) {
+                    const currentTags = editingAsset.taggedSubjects || [];
+                    setEditingAsset({
+                        ...editingAsset,
+                        taggedSubjects: [...currentTags, typedCreated.id]
+                    });
+                    setSubjectSearch('');
+                    alert(`Created and tagged new subject: ${typedCreated.name}`);
+                } else if (subjectCreationContext === 'bulk') {
+                    setBulkTagSubjectId(typedCreated.id);
+                    setSubjectSearch(typedCreated.name);
+                }
+                
+                setIsCreateSubjectModalOpen(false);
             }
         } catch (error) {
             console.error("Failed to create subject", error);
             alert("Failed to create subject.");
+        } finally {
+            setIsUploading(false);
         }
-        return null;
     };
 
     const toggleItemSelection = (id: string) => {
@@ -452,31 +490,8 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
         try {
             let targetSubjectId = bulkTagSubjectId;
 
-            // 1. Create new subject if needed (subjectSearch contains the name)
-            if (!targetSubjectId && subjectSearch.trim()) {
-                const subjectName = subjectSearch.trim();
-                const newSubject = {
-                    name: subjectName,
-                    role: 'Subject',
-                    status: 'Active',
-                    isClaimed: false,
-                    slug: subjectName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''),
-                    bio: '',
-                    avatar: '',
-                    coverImage: '',
-                    socials: { instagram: '', twitter: '', linkedin: '' }
-                };
-
-                const created = await DataService.create('subjects', newSubject);
-                if (created) {
-                    const typedCreated = created as Subject;
-                    setters.setSubjects(prev => [typedCreated, ...prev]);
-                    targetSubjectId = typedCreated.id;
-                }
-            }
-
             if (!targetSubjectId) {
-                alert("Please select or create a person to tag.");
+                alert("Please select a person to tag.");
                 setIsBulkTagging(false);
                 return;
             }
@@ -696,7 +711,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                             {/* Create New Option */}
                                             {subjectSearch.trim() && !data.subjects.some(s => s.name.toLowerCase() === subjectSearch.toLowerCase().trim()) && (
                                                 <div
-                                                    onClick={handleBulkTag}
+                                                    onClick={() => openCreateSubjectModal('bulk')}
                                                     className="flex items-center gap-3 p-4 hover:bg-primary/10 cursor-pointer transition-colors group"
                                                 >
                                                     <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-black transition-all">
@@ -798,7 +813,7 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                         {subjectSearch.trim() && !data.subjects.some(s => s.name.toLowerCase() === subjectSearch.toLowerCase().trim()) && (
                                             <button
                                                 type="button"
-                                                onClick={handleCreateAndTagSubject}
+                                                onClick={() => openCreateSubjectModal('single')}
                                                 className="bg-primary/20 hover:bg-primary/40 text-primary text-[10px] font-bold px-3 py-2 rounded-lg border border-primary/20 transition-colors flex items-center gap-1 whitespace-nowrap"
                                             >
                                                 <Plus size={12} /> Add New
@@ -837,6 +852,56 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                         </div>
                     </div>
                 )}
+
+            {isCreateSubjectModalOpen && (
+                <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">
+                    <div className="bg-surface border border-white/10 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl animate-slide-up max-h-[90vh] overflow-y-auto">
+                        <div className="flex justify-between items-center p-6 border-b border-white/10 bg-white/5 sticky top-0 backdrop-blur-md z-10">
+                            <h2 className="text-lg font-bold text-white">Create New Person</h2>
+                            <button onClick={() => setIsCreateSubjectModalOpen(false)} className="text-gray-400 hover:text-white"><X size={20} /></button>
+                        </div>
+
+                        <form onSubmit={handleSaveNewSubject} className="p-6 space-y-4">
+                            <div className="flex items-center gap-4 mb-4">
+                                <div className="w-20 h-20 rounded-full bg-white/5 border border-white/10 overflow-hidden relative group cursor-pointer">
+                                    {newSubjectFormData.avatar ? <img src={newSubjectFormData.avatar} className="w-full h-full object-cover" /> : <div className="flex items-center justify-center w-full h-full text-gray-500"><UserIcon /></div>}
+                                    <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" onChange={(e) => handleNewSubjectFileUpload(e.target.files![0], 'avatar')} />
+                                </div>
+                                <div className="flex-1">
+                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Name</label>
+                                    <input required type="text" value={newSubjectFormData.name || ''} onChange={(e) => setNewSubjectFormData({ ...newSubjectFormData, name: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" />
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Role (Optional)</label>
+                                <input type="text" value={newSubjectFormData.role || ''} onChange={(e) => setNewSubjectFormData({ ...newSubjectFormData, role: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" placeholder="Leave blank normally" />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Bio</label>
+                                <textarea value={newSubjectFormData.bio || ''} onChange={(e) => setNewSubjectFormData({ ...newSubjectFormData, bio: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary h-24 resize-none" />
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Instagram</label>
+                                    <input type="text" value={newSubjectFormData.socials?.instagram || ''} onChange={(e) => setNewSubjectFormData({ ...newSubjectFormData, socials: { ...newSubjectFormData.socials, instagram: e.target.value } })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" placeholder="@handle" />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Twitter</label>
+                                    <input type="text" value={newSubjectFormData.socials?.twitter || ''} onChange={(e) => setNewSubjectFormData({ ...newSubjectFormData, socials: { ...newSubjectFormData.socials, twitter: e.target.value } })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" placeholder="@handle" />
+                                </div>
+                            </div>
+
+                            <div className="flex gap-3 pt-4 border-t border-white/10">
+                                <button type="button" onClick={() => setIsCreateSubjectModalOpen(false)} className="flex-1 py-3 rounded-xl font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-colors">Cancel</button>
+                                <button type="submit" disabled={isUploading || !!uploadingField} className="flex-1 bg-primary hover:bg-green-500 text-black font-bold py-3 rounded-xl transition-colors flex items-center justify-center gap-2">
+                                    {isUploading ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />} 
+                                    {isUploading ? 'Creating...' : 'Create Person'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
             </div>
         );
     }
@@ -1086,6 +1151,56 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                             <div className="flex gap-3 pt-4 border-t border-white/10">
                                 <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 py-3 rounded-xl font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-colors">Cancel</button>
                                 <button type="submit" disabled={isUploading || !!uploadingField} className="flex-1 bg-primary hover:bg-green-500 text-black font-bold py-3 rounded-xl transition-colors flex items-center justify-center gap-2">{isUploading ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />} {isUploading ? 'Saving...' : 'Save Changes'}</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {isCreateSubjectModalOpen && (
+                <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">
+                    <div className="bg-surface border border-white/10 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl animate-slide-up max-h-[90vh] overflow-y-auto">
+                        <div className="flex justify-between items-center p-6 border-b border-white/10 bg-white/5 sticky top-0 backdrop-blur-md z-10">
+                            <h2 className="text-lg font-bold text-white">Create New Person</h2>
+                            <button onClick={() => setIsCreateSubjectModalOpen(false)} className="text-gray-400 hover:text-white"><X size={20} /></button>
+                        </div>
+
+                        <form onSubmit={handleSaveNewSubject} className="p-6 space-y-4">
+                            <div className="flex items-center gap-4 mb-4">
+                                <div className="w-20 h-20 rounded-full bg-white/5 border border-white/10 overflow-hidden relative group cursor-pointer">
+                                    {newSubjectFormData.avatar ? <img src={newSubjectFormData.avatar} className="w-full h-full object-cover" /> : <div className="flex items-center justify-center w-full h-full text-gray-500"><UserIcon /></div>}
+                                    <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" onChange={(e) => handleNewSubjectFileUpload(e.target.files![0], 'avatar')} />
+                                </div>
+                                <div className="flex-1">
+                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Name</label>
+                                    <input required type="text" value={newSubjectFormData.name || ''} onChange={(e) => setNewSubjectFormData({ ...newSubjectFormData, name: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" />
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Role (Optional)</label>
+                                <input type="text" value={newSubjectFormData.role || ''} onChange={(e) => setNewSubjectFormData({ ...newSubjectFormData, role: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" placeholder="Leave blank normally" />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Bio</label>
+                                <textarea value={newSubjectFormData.bio || ''} onChange={(e) => setNewSubjectFormData({ ...newSubjectFormData, bio: e.target.value })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary h-24 resize-none" />
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Instagram</label>
+                                    <input type="text" value={newSubjectFormData.socials?.instagram || ''} onChange={(e) => setNewSubjectFormData({ ...newSubjectFormData, socials: { ...newSubjectFormData.socials, instagram: e.target.value } })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" placeholder="@handle" />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Twitter</label>
+                                    <input type="text" value={newSubjectFormData.socials?.twitter || ''} onChange={(e) => setNewSubjectFormData({ ...newSubjectFormData, socials: { ...newSubjectFormData.socials, twitter: e.target.value } })} className="w-full bg-black/40 border border-white/10 rounded-lg p-2 text-white outline-none focus:border-primary" placeholder="@handle" />
+                                </div>
+                            </div>
+
+                            <div className="flex gap-3 pt-4 border-t border-white/10">
+                                <button type="button" onClick={() => setIsCreateSubjectModalOpen(false)} className="flex-1 py-3 rounded-xl font-medium text-gray-400 hover:text-white hover:bg-white/5 transition-colors">Cancel</button>
+                                <button type="submit" disabled={isUploading || !!uploadingField} className="flex-1 bg-primary hover:bg-green-500 text-black font-bold py-3 rounded-xl transition-colors flex items-center justify-center gap-2">
+                                    {isUploading ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />} 
+                                    {isUploading ? 'Creating...' : 'Create Person'}
+                                </button>
                             </div>
                         </form>
                     </div>
