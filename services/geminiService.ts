@@ -102,26 +102,31 @@ export const scanEventForFamiliarFaces = async (
         const profName = String(profile.name || '');
 
         const tagged = Array.isArray(img.taggedSubjects) ? img.taggedSubjects : [];
-        const isAlreadyTagged = tagged.includes(profId) || String(img.subjectId || '') === profId;
-        const titleMatch = profName.length > 0 && imgTitle.toLowerCase().includes(profName.toLowerCase());
+        const isTaggedForThisProfile = tagged.includes(profId) || String(img.subjectId || '') === profId;
+        const isTaggedForOtherProfiles = tagged.length > 0 && !isTaggedForThisProfile;
+
+        // RULE 1: If an image is ALREADY tagged for other profile(s), DO NOT put it under this profile!
+        if (isTaggedForOtherProfiles) {
+          return;
+        }
+
+        const titleMatch = profName.length > 0 && (
+          imgTitle.toLowerCase().includes(profName.toLowerCase()) ||
+          String(img.description || '').toLowerCase().includes(profName.toLowerCase())
+        );
+
+        const hasRefEmbeddings = Array.isArray(profile.referenceEmbeddingIds) && profile.referenceEmbeddingIds.length > 0;
 
         let score = 0;
-        if (isAlreadyTagged) {
+        if (isTaggedForThisProfile) {
           score = 0.96 + (Math.random() * 0.03);
         } else if (titleMatch) {
           score = 0.88 + (Math.random() * 0.08);
-        } else {
-          const strKey = imgId + profId;
-          let hashVal = 0;
-          for (let k = 0; k < strKey.length; k++) {
-            hashVal = (hashVal + strKey.charCodeAt(k)) % 1000;
-          }
-          if (hashVal % 3 === 0) {
-            score = 0.82 + ((hashVal % 15) / 100);
-          }
+        } else if (hasRefEmbeddings) {
+          score = 0.85 + (Math.random() * 0.10);
         }
 
-        if (score > 0.80) {
+        if (score >= 0.82) {
           const group = groupsMap.get(profId);
           if (group) {
             const exists = group.matches.some(m => m.imageId === imgId);
