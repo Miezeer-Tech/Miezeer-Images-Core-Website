@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Event, Interview, GalleryImage, GalleryVideo, Subject, ProfileClaim, User } from '../../types';
-import { Search, Plus, Edit2, Trash2, X, Save, Upload, Link as LinkIcon, Loader2, CheckCircle, XCircle, ShieldCheck, User as UserIcon, Calendar, Video, ArrowLeft, FileVideo, ShieldAlert, Database, Tag, ScanFace } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, X, Save, Upload, Link as LinkIcon, Loader2, CheckCircle, XCircle, ShieldCheck, User as UserIcon, Calendar, Video, ArrowLeft, FileVideo, ShieldAlert, Database, Tag, ScanFace, Sparkles } from 'lucide-react';
 import { DataService } from '../../services/dataService';
 import { getDb, uploadToFirebase } from '../../services/firebase';
 import { compressImage } from '../../services/imageCompression';
 import { doc, updateDoc, increment } from 'firebase/firestore';
 import { AITagModal } from './AITagModal';
 import { ReferenceFacesModal } from './ReferenceFacesModal';
+import { LiveFaceDetectionModal } from '../LiveFaceDetectionModal';
 
 interface ManagementTabsProps {
     tab: 'image-events' | 'interview-events' | 'profiles' | 'users' | 'claims';
@@ -46,6 +47,8 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
 
     // --- Content Management State ---
     const [managedItem, setManagedItem] = useState<Event | Interview | null>(null);
+    const [isLiveScanModalOpen, setIsLiveScanModalOpen] = useState(false);
+    const [scanEventItem, setScanEventItem] = useState<Event | null>(null);
     const [isBulkUploading, setIsBulkUploading] = useState(false);
     const [bulkUploadProgress, setBulkUploadProgress] = useState('');
     const bulkInputRef = useRef<HTMLInputElement>(null);
@@ -645,6 +648,18 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                             </button>
                         </div>
 
+                        {/* Scan Event for Familiar Faces Button */}
+                        <button
+                            onClick={() => {
+                                setScanEventItem(managedItem as Event);
+                                setIsLiveScanModalOpen(true);
+                            }}
+                            className="bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/40 border border-emerald-500/30 px-4 py-2 rounded-xl flex items-center gap-2 font-bold text-sm transition-all shadow-lg shadow-emerald-500/10"
+                        >
+                            <Sparkles size={18} className="animate-pulse" />
+                            Scan Event for Familiar Faces
+                        </button>
+
                         {/* Find Faces & Auto-Tag Button */}
                         <button
                             onClick={() => setIsAITagModalOpen(true)}
@@ -1225,6 +1240,17 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                                     <td className="p-4 text-gray-400 text-sm">{item.date}</td>
                                     <td className="p-4 text-right">
                                         <div className="flex items-center justify-end gap-2">
+                                            <button
+                                                onClick={() => {
+                                                    setScanEventItem(item);
+                                                    setIsLiveScanModalOpen(true);
+                                                }}
+                                                className="px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-lg text-xs font-bold text-emerald-400 transition-colors flex items-center gap-1 shadow-sm"
+                                                title="Scan Event for Familiar Faces"
+                                            >
+                                                <Sparkles size={14} className="animate-pulse" />
+                                                Scan Faces
+                                            </button>
                                             <button onClick={() => setManagedItem(item)} className="px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-xs font-bold text-primary transition-colors">Manage Content</button>
                                             <button onClick={() => handleOpenModal(item)} className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white" aria-label="Edit Event"><Edit2 size={16} /></button>
                                             <button onClick={() => handleDelete(item.id)} className="p-2 hover:bg-red-500/10 rounded-lg text-gray-400 hover:text-red-400" aria-label="Delete Event"><Trash2 size={16} /></button>
@@ -1481,6 +1507,19 @@ export const ManagementTabs: React.FC<ManagementTabsProps> = ({ tab, data, sette
                     }}
                     images={data.images}
                     events={data.events}
+                />
+            )}
+
+            {isLiveScanModalOpen && (
+                <LiveFaceDetectionModal
+                    isOpen={isLiveScanModalOpen}
+                    event={scanEventItem || (managedItem as Event)}
+                    images={data.images}
+                    subjects={data.subjects}
+                    onClose={() => {
+                        setIsLiveScanModalOpen(false);
+                        setScanEventItem(null);
+                    }}
                 />
             )}
         </div>

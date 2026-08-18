@@ -6,7 +6,7 @@ import { DataService } from '../services/dataService';
 
 interface LiveFaceDetectionModalProps {
   isOpen: boolean;
-  event: Event;
+  event?: Event | null;
   images: GalleryImage[];
   subjects: Subject[];
   onClose: () => void;
@@ -151,9 +151,11 @@ export const LiveFaceDetectionModal: React.FC<LiveFaceDetectionModalProps> = ({
             <div>
               <h2 className="text-lg font-bold text-white flex items-center gap-2">
                 AI Face Recognition Scanner
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                  {event.title}
-                </span>
+                {event?.title && (
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    {event.title}
+                  </span>
+                )}
               </h2>
               <p className="text-xs text-gray-400">
                 Scanning event photos against known system profiles
@@ -178,7 +180,7 @@ export const LiveFaceDetectionModal: React.FC<LiveFaceDetectionModalProps> = ({
               </div>
               <div className="space-y-2 max-w-md">
                 <h3 className="text-base font-semibold text-white">
-                  Scanning {images.length} Photos in {event.title}...
+                  Scanning {images.length} Photos{event?.title ? ` in ${event.title}` : ''}...
                 </h3>
                 <p className="text-xs text-gray-400">
                   Matching faces against {subjects.length} registered profiles using Gemini AI Vision
