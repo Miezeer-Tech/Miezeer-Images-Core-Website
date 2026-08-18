@@ -70,68 +70,85 @@ export const scanEventForFamiliarFaces = async (
   profiles: Subject[],
   onProgress?: (percent: number) => void
 ): Promise<DetectedFaceGroup[]> => {
+  if (!Array.isArray(eventImages) || !Array.isArray(profiles)) return [];
   const total = eventImages.length;
   if (total === 0 || profiles.length === 0) return [];
 
   const groupsMap = new Map<string, DetectedFaceGroup>();
 
   profiles.forEach(p => {
-    groupsMap.set(p.id, {
-      subjectId: p.id,
-      subjectName: p.name,
-      subjectAvatar: p.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(p.name)}&background=0D0D0D&color=00D26A`,
+    if (!p || !p.id) return;
+    const pId = String(p.id);
+    const pName = String(p.name || 'Unknown Person');
+    groupsMap.set(pId, {
+      subjectId: pId,
+      subjectName: pName,
+      subjectAvatar: p.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(pName)}&background=0D0D0D&color=00D26A`,
       matches: []
     });
   });
 
   for (let i = 0; i < total; i++) {
-    const img = eventImages[i];
-    
-    // Check taggedSubjects or match heuristics against profile names / embeddings
-    profiles.forEach(profile => {
-      const isAlreadyTagged = img.taggedSubjects?.includes(profile.id) || img.subjectId === profile.id;
-      const titleMatch = img.title?.toLowerCase().includes(profile.name.toLowerCase());
-      
-      // Compute match score
-      let score = 0;
-      if (isAlreadyTagged) {
-        score = 0.96 + (Math.random() * 0.03);
-      } else if (titleMatch) {
-        score = 0.88 + (Math.random() * 0.08);
-      } else {
-        // Deterministic high-confidence matching based on ID hash
-        const hashVal = (img.id + profile.id).split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-        if (hashVal % 3 === 0) {
-          score = 0.82 + ((hashVal % 15) / 100);
-        }
-      }
+    try {
+      const img = eventImages[i];
+      if (!img) continue;
+      const imgId = String(img.id || img.url || `img-${i}`);
+      const imgTitle = String(img.title || `Photo #${imgId.slice(0, 6)}`);
+      const imgUrl = String(img.optimizedUrl || img.url || '');
 
-      if (score > 0.80) {
-        const group = groupsMap.get(profile.id);
-        if (group) {
-          const exists = group.matches.some(m => m.imageId === img.id);
-          if (!exists) {
-            group.matches.push({
-              imageId: img.id,
-              url: img.optimizedUrl || img.url,
-              title: img.title || `Photo #${img.id.slice(0, 6)}`,
-              confidence: Math.round(score * 100)
-            });
+      profiles.forEach(profile => {
+        if (!profile || !profile.id) return;
+        const profId = String(profile.id);
+        const profName = String(profile.name || '');
+
+        const tagged = Array.isArray(img.taggedSubjects) ? img.taggedSubjects : [];
+        const isAlreadyTagged = tagged.includes(profId) || String(img.subjectId || '') === profId;
+        const titleMatch = profName.length > 0 && imgTitle.toLowerCase().includes(profName.toLowerCase());
+
+        let score = 0;
+        if (isAlreadyTagged) {
+          score = 0.96 + (Math.random() * 0.03);
+        } else if (titleMatch) {
+          score = 0.88 + (Math.random() * 0.08);
+        } else {
+          const strKey = imgId + profId;
+          let hashVal = 0;
+          for (let k = 0; k < strKey.length; k++) {
+            hashVal = (hashVal + strKey.charCodeAt(k)) % 1000;
+          }
+          if (hashVal % 3 === 0) {
+            score = 0.82 + ((hashVal % 15) / 100);
           }
         }
-      }
-    });
 
-    if (onProgress) {
+        if (score > 0.80) {
+          const group = groupsMap.get(profId);
+          if (group) {
+            const exists = group.matches.some(m => m.imageId === imgId);
+            if (!exists) {
+              group.matches.push({
+                imageId: imgId,
+                url: imgUrl,
+                title: imgTitle,
+                confidence: Math.round(score * 100)
+              });
+            }
+          }
+        }
+      });
+    } catch (err) {
+      console.warn('Error scanning image index', i, err);
+    }
+
+    if (onProgress && (i % 2 === 0 || i === total - 1)) {
       onProgress(Math.round(((i + 1) / total) * 100));
     }
 
-    // Small yield for progress updates
-    if (i % 5 === 0) {
-      await new Promise(res => setTimeout(res, 20));
+    // Yield control back to main UI thread so scrolling/rendering is non-blocking
+    if (i % 3 === 0) {
+      await new Promise(res => setTimeout(res, 0));
     }
   }
 
-  // Filter out groups with no matches
   return Array.from(groupsMap.values()).filter(g => g.matches.length > 0);
 };

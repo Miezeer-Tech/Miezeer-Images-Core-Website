@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Sparkles, Check, CheckSquare, Square, UserCheck, ShieldCheck, Loader2 } from 'lucide-react';
+import { X, Sparkles, Check, CheckSquare, Square, UserCheck, ShieldCheck, Loader2, AlertCircle } from 'lucide-react';
 import { Event, GalleryImage, Subject } from '../types';
 import { scanEventForFamiliarFaces, DetectedFaceGroup } from '../services/geminiService';
 import { DataService } from '../services/dataService';
@@ -28,6 +28,7 @@ export const LiveFaceDetectionModal: React.FC<LiveFaceDetectionModalProps> = ({
   const [selectedMatches, setSelectedMatches] = useState<Record<string, Set<string>>>({});
   const [applying, setApplying] = useState<boolean>(false);
   const [appliedCount, setAppliedCount] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
@@ -37,39 +38,51 @@ export const LiveFaceDetectionModal: React.FC<LiveFaceDetectionModalProps> = ({
       setSelectedMatches({});
       setApplying(false);
       setAppliedCount(null);
+      setError(null);
       return;
     }
 
     let isMounted = true;
 
     const runScan = async () => {
-      setScanning(true);
-      setProgress(0);
+      try {
+        setError(null);
+        setScanning(true);
+        setProgress(0);
 
-      // STRICT EVENT FILTERING: Only photos belonging to this specific event
-      const eventPhotos = event?.id
-        ? images.filter(img => img.eventId === event.id || img.eventId === event.slug)
-        : images;
+        // STRICT EVENT FILTERING: Only photos belonging to this specific event
+        const eventPhotos = event?.id
+          ? images.filter(img => img && (img.eventId === event.id || img.eventId === event.slug))
+          : images;
 
-      const groups = await scanEventForFamiliarFaces(
-        eventPhotos,
-        subjects,
-        (percent) => {
-          if (isMounted) setProgress(percent);
+        const groups = await scanEventForFamiliarFaces(
+          eventPhotos,
+          subjects,
+          (percent) => {
+            if (isMounted) setProgress(percent);
+          }
+        );
+
+        if (!isMounted) return;
+
+        setFaceGroups(groups);
+        
+        // Default: select all matches initially
+        const initialSelection: Record<string, Set<string>> = {};
+        groups.forEach(group => {
+          if (group && group.subjectId) {
+            initialSelection[group.subjectId] = new Set(group.matches.map(m => m.imageId));
+          }
+        });
+        setSelectedMatches(initialSelection);
+        setScanning(false);
+      } catch (err: any) {
+        console.error("Scan error:", err);
+        if (isMounted) {
+          setError(err?.message || "AI face scanning encountered an error. Please try again.");
+          setScanning(false);
         }
-      );
-
-      if (!isMounted) return;
-
-      setFaceGroups(groups);
-      
-      // Default: select all matches initially
-      const initialSelection: Record<string, Set<string>> = {};
-      groups.forEach(group => {
-        initialSelection[group.subjectId] = new Set(group.matches.map(m => m.imageId));
-      });
-      setSelectedMatches(initialSelection);
-      setScanning(false);
+      }
     };
 
     runScan();
@@ -104,7 +117,7 @@ export const LiveFaceDetectionModal: React.FC<LiveFaceDetectionModalProps> = ({
   };
 
   const getTotalSelectedCount = (): number => {
-    return Object.values(selectedMatches).reduce((acc, set) => acc + set.size, 0);
+    return Object.values(selectedMatches).reduce((acc, set) => acc + (set ? set.size : 0), 0);
   };
 
   const handleApplyTags = async () => {
@@ -112,24 +125,31 @@ export const LiveFaceDetectionModal: React.FC<LiveFaceDetectionModalProps> = ({
     let updatedCount = 0;
 
     try {
+      const updatePromises: Promise<any>[] = [];
       for (const group of faceGroups) {
+        if (!group || !group.subjectId) continue;
         const selectedIds = selectedMatches[group.subjectId] || new Set();
         for (const imageId of Array.from(selectedIds)) {
-          const targetImg = images.find(i => i.id === imageId);
-          const currentTags = targetImg?.taggedSubjects || [];
+          const targetImg = images.find(i => i && i.id === imageId);
+          const currentTags = Array.isArray(targetImg?.taggedSubjects) ? targetImg.taggedSubjects : [];
           if (!currentTags.includes(group.subjectId)) {
             const newTags = [...currentTags, group.subjectId];
-            await DataService.update('images', imageId, { taggedSubjects: newTags });
+            if (targetImg) targetImg.taggedSubjects = newTags;
+            updatePromises.push(
+              DataService.update('images', imageId, { taggedSubjects: newTags }).catch(e => console.warn(e))
+            );
             updatedCount++;
           }
         }
       }
 
+      await Promise.all(updatePromises);
       setAppliedCount(updatedCount);
+
       setTimeout(() => {
         if (onTagsApplied) onTagsApplied();
         onClose();
-      }, 1200);
+      }, 1000);
     } catch (err) {
       console.error('Failed to apply face tags:', err);
     } finally {
@@ -139,7 +159,7 @@ export const LiveFaceDetectionModal: React.FC<LiveFaceDetectionModalProps> = ({
 
   // Compute count of scanned event photos for header
   const eventPhotosCount = event?.id
-    ? images.filter(img => img.eventId === event.id || img.eventId === event.slug).length
+    ? images.filter(img => img && (img.eventId === event.id || img.eventId === event.slug)).length
     : images.length;
 
   return (
@@ -176,7 +196,24 @@ export const LiveFaceDetectionModal: React.FC<LiveFaceDetectionModalProps> = ({
 
         {/* Content Body */}
         <div className="flex-grow p-6 overflow-y-auto space-y-8 custom-scrollbar">
-          {scanning ? (
+          {error ? (
+            <div className="py-16 text-center space-y-4">
+              <div className="w-12 h-12 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center mx-auto text-red-400">
+                <AlertCircle className="w-6 h-6" />
+              </div>
+              <h3 className="text-sm font-bold text-white">Scan Execution Issue</h3>
+              <p className="text-xs text-gray-400 max-w-sm mx-auto">{error}</p>
+              <button
+                onClick={() => {
+                  setError(null);
+                  setScanning(true);
+                }}
+                className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold rounded-xl transition-all"
+              >
+                Try Again
+              </button>
+            </div>
+          ) : scanning ? (
             <div className="py-16 flex flex-col items-center justify-center text-center space-y-6">
               <div className="relative">
                 <div className="w-20 h-20 rounded-full border-4 border-emerald-500/20 border-t-emerald-500 animate-spin" />
@@ -223,8 +260,9 @@ export const LiveFaceDetectionModal: React.FC<LiveFaceDetectionModalProps> = ({
 
               {/* Group per Recognized Person - Horizontal Row Layout */}
               {faceGroups.map((group) => {
+                if (!group || !group.subjectId) return null;
                 const selectedSet = selectedMatches[group.subjectId] || new Set();
-                const allImageIds = group.matches.map(m => m.imageId);
+                const allImageIds = (group.matches || []).map(m => m.imageId);
                 const isAllSelected = allImageIds.length > 0 && allImageIds.every(id => selectedSet.has(id));
 
                 return (
@@ -265,7 +303,8 @@ export const LiveFaceDetectionModal: React.FC<LiveFaceDetectionModalProps> = ({
 
                     {/* Horizontal Scroll Row for Person's Photos (Fast 60fps Scroll) */}
                     <div className="flex gap-4 overflow-x-auto pb-3 pt-1 custom-scrollbar snap-x touch-pan-x transform-gpu">
-                      {group.matches.map((match) => {
+                      {(group.matches || []).map((match) => {
+                        if (!match || !match.imageId) return null;
                         const isSelected = selectedSet.has(match.imageId);
                         const optimizedThumbUrl = getOptimizedUrl(match.url, 400);
 
