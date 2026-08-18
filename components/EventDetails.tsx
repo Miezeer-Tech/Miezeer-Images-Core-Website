@@ -1,10 +1,11 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { ArrowLeft, Share2, Facebook, Linkedin, Twitter, Link as LinkIcon, Check, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Share2, Facebook, Linkedin, Twitter, Link as LinkIcon, Check, ChevronDown, Sparkles } from 'lucide-react';
 import { Event, GalleryImage, Subject } from '../types';
 import { MasonryGrid } from './MasonryGrid';
 import { getOptimizedUrl } from '../services/imageOptimizer';
 import { GlassSearchBar } from './GlassSearchBar';
+import { LiveFaceDetectionModal } from './LiveFaceDetectionModal';
 
 interface EventDetailsProps {
    event: Event;
@@ -14,8 +15,9 @@ interface EventDetailsProps {
    subjects?: Subject[];
 }
 
-export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], onBack, onImageClick, subjects }) => {
+export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], onBack, onImageClick, subjects = [] }) => {
    const [copied, setCopied] = useState(false);
+   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
 
    // Pagination State
    const BATCH_SIZE = 40;
@@ -195,6 +197,14 @@ export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], 
                            {copied ? 'Copied Link' : 'Copy Link'}
                         </button>
 
+                         <button
+                            onClick={() => setIsScanModalOpen(true)}
+                            className="flex items-center gap-2 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-5 py-2.5 rounded-lg text-sm font-bold transition-all shadow-lg shadow-emerald-500/10"
+                         >
+                            <Sparkles size={16} className="animate-pulse" />
+                            Scan Event for Familiar Faces
+                         </button>
+
                         <button className="p-2.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-gray-400 hover:text-[#1DA1F2] transition-colors">
                            <Twitter size={18} />
                         </button>
@@ -265,9 +275,17 @@ export const EventDetails: React.FC<EventDetailsProps> = ({ event, images = [], 
                      </button>
                   </div>
                )}
-            </div>
+             </div>
 
-         </div>
-      </div>
-   );
+          </div>
+
+          <LiveFaceDetectionModal
+             isOpen={isScanModalOpen}
+             event={event}
+             images={images}
+             subjects={subjects}
+             onClose={() => setIsScanModalOpen(false)}
+          />
+       </div>
+    );
 };
