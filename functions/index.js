@@ -13,6 +13,10 @@ const db = admin.firestore();
 
 const app = express();
 app.use(cors({ origin: true }));
+app.use((req, res, next) => {
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0');
+    next();
+});
 
 // --- Helper: Generate URL-friendly slug from name (Sync with Frontend) ---
 const generateSlug = (name) => {
@@ -47,14 +51,21 @@ exports.proxyDownload = onRequest({ timeoutSeconds: 300, memory: "1GiB", maxInst
     }
 
     try {
-        console.log(`[Proxy V3] Start fetch: ${url}`);
+        let fetchUrl = url;
+        try {
+            fetchUrl = new URL(url).toString();
+        } catch (e) {
+            console.error('[Proxy] Invalid URL object:', url);
+        }
+
+        console.log(`[Proxy V3] Start fetch: ${fetchUrl}`);
         console.log(`[Proxy V3] Filename: ${filename}`);
 
         // Abort controller for fetch timeout (290s to stay within 300s function limit)
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 290000);
 
-        const response = await fetch(url, {
+        const response = await fetch(fetchUrl, {
             signal: controller.signal,
             headers: {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
@@ -134,12 +145,13 @@ async function fetchSettings() {
 
 // Load HTML Template
 const indexHtmlPath = path.join(__dirname, 'dist', 'index.html');
-let indexHtml = '';
-try {
-    indexHtml = fs.readFileSync(indexHtmlPath, 'utf8');
-} catch (e) {
-    console.error("Coordinate error: Could not read index.html from", indexHtmlPath, e);
-    indexHtml = '<h1>Error: Site Under Maintenance</h1>';
+function getIndexHtml() {
+    try {
+        return fs.readFileSync(indexHtmlPath, 'utf8');
+    } catch (e) {
+        console.error("Could not read index.html from", indexHtmlPath, e);
+        return '<h1>Error: Site Under Maintenance</h1>';
+    }
 }
 
 // --- Helper: Inject hero image preload + settings into HTML for instant LCP ---
@@ -246,7 +258,7 @@ app.get('/', async (req, res) => {
         await fetchSettings();
     }
 
-    let html = injectHeroPreload(indexHtml, settingsCache.data);
+    let html = injectHeroPreload(getIndexHtml(), settingsCache.data);
     res.send(html);
 });
 
@@ -272,22 +284,22 @@ app.get('/profile/:slug', async (req, res) => {
             subject = snapshot.docs[0].data();
             subject.id = snapshot.docs[0].id; // Ensure ID is present
         } else {
-            // 2. Fallback: Search all subjects for a generated slug match (Sync with Frontend)
-            // This is slower but necessary for legacy subjects without slugs stored in DB
-            console.log(`[SEO] Slug mismatch/missing for: ${slug}. Trying brute force fallback.`);
-            const allSnap = await subjectsRef.get();
-            for (const doc of allSnap.docs) {
-                const data = doc.data();
-                if (data.name && generateSlug(data.name) === slug) {
-                    subject = data;
-                    subject.id = doc.id;
-                    break;
-                }
-                // Also check by ID if slug is actually the ID
-                if (doc.id === slug) {
-                    subject = data;
-                    subject.id = doc.id;
-                    break;
+            // 2. Try direct ID match
+            const docSnap = await subjectsRef.doc(slug).get();
+            if (docSnap.exists) {
+                subject = docSnap.data();
+                subject.id = docSnap.id;
+            } else {
+                // 3. Fallback: Search all subjects for a generated slug match (Sync with Frontend)
+                console.log(`[SEO] Slug mismatch/missing for: ${slug}. Trying brute force fallback.`);
+                const allSnap = await subjectsRef.get();
+                for (const doc of allSnap.docs) {
+                    const data = doc.data();
+                    if (data.name && generateSlug(data.name) === slug) {
+                        subject = data;
+                        subject.id = doc.id;
+                        break;
+                    }
                 }
             }
         }
@@ -312,6 +324,10 @@ app.get('/profile/:slug', async (req, res) => {
         <meta property="og:title" content="${title.replace(/"/g, '&quot;')}">
         <meta property="og:description" content="${description.replace(/"/g, '&quot;')}">
         <meta property="og:image" content="${image}">
+        <meta property="og:image:secure_url" content="${image}">
+        <meta property="og:image:type" content="image/jpeg">
+        <meta property="og:image:width" content="600">
+        <meta property="og:image:height" content="600">
         <meta property="og:url" content="https://miezeerimages.com/profile/${slug}">
         <meta property="og:type" content="profile">
         <meta property="og:site_name" content="Miezeer Images">
@@ -588,7 +604,7 @@ app.get('*', async (req, res) => {
     if (Date.now() - settingsCache.lastUpdated > CACHE_TTL) {
         await fetchSettings();
     }
-    let html = injectHeroPreload(indexHtml, settingsCache.data);
+    let html = injectHeroPreload(getIndexHtml(), settingsCache.data);
     res.send(html);
 });
 
@@ -598,3 +614,56 @@ exports.ssr = onRequest({
     maxInstances: 10,
     invoker: "public" // Explicitly make public to fix 403 Forbidden
 }, app);
+
+// ────────────────────────────────────────────────
+// Email Notification: Profile Claim Approved
+// ────────────────────────────────────────────────
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+
+exports.notifyOnClaimApproved = onDocumentWritten("profile_claims/{claimId}", async (event) => {
+    const afterData = event.data?.after?.data();
+    const beforeData = event.data?.before?.data();
+
+    if (!afterData) return;
+
+    // Trigger only when status changes to 'Approved'
+    if (afterData.status === "Approved" && beforeData?.status !== "Approved") {
+        const email = afterData.claimantEmail;
+        const userName = afterData.claimantName || "there";
+        const profileName = afterData.profileName || "your profile";
+
+        if (!email) return;
+
+        try {
+            await db.collection("mail").add({
+                to: email,
+                message: {
+                    subject: `🎉 Your Miezeer Images Profile Claim has been Approved!`,
+                    html: `
+                    <div style="font-family:-apple-system,BlinkMacSystemFont,sans-serif; line-height: 1.6; max-width: 600px; margin: 0 auto; background: #0a0a0a; padding: 32px; border-radius: 16px; color: #fff; border: 1px solid #222;">
+                        <h1 style="color: #fff; font-size: 20px; font-weight: 900; margin: 0 0 16px;">MIEZEER <span style="color: #22c55e;">IMAGES</span></h1>
+                        <h2 style="color: #22c55e; font-size: 22px; margin: 0 0 12px;">Hello ${userName},</h2>
+                        <p style="color: #ccc; font-size: 14px;">Your claim for <strong style="color: #fff;">"${profileName}"</strong> on Miezeer Images has been <strong>Approved</strong>! 🎉</p>
+                        <p style="color: #aaa; font-size: 13px;">You can now log in to your account on Miezeer Images to:</p>
+                        <ul style="color: #ddd; font-size: 13px; line-height: 1.8;">
+                            <li>✨ Customize your profile avatar, cover photo, &amp; bio</li>
+                            <li>✨ Manage and organize tagged photos on your profile</li>
+                            <li>✨ Download high-resolution images of yourself</li>
+                            <li>✨ Update your title, name, &amp; social media links</li>
+                        </ul>
+                        <div style="margin: 28px 0; text-align: center;">
+                            <a href="https://miezeerimages.com" style="background: #22c55e; color: #000; padding: 14px 28px; border-radius: 12px; font-weight: 900; text-decoration: none; display: inline-block;">Log In &amp; View Profile →</a>
+                        </div>
+                        <p style="font-size: 12px; color: #555; border-top: 1px solid #222; padding-top: 16px; margin: 0;">This is an automated notification from Miezeer Images.</p>
+                    </div>
+                    `
+                },
+                createdAt: Date.now()
+            });
+
+            console.log(`✅ Claim approval email queued in Firestore for ${email}`);
+        } catch (err) {
+            console.error(`❌ Error queuing claim approval email:`, err);
+        }
+    }
+});

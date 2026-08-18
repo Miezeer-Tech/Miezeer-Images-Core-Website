@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { PlayCircle, Film, Calendar } from 'lucide-react';
 import { Interview } from '../types';
 import { getOptimizedUrl } from '../services/imageOptimizer';
+import { isVideoUrl } from './VideoThumbnail';
 
 interface InterviewCardProps {
   interview: Interview;
@@ -14,12 +15,24 @@ export const InterviewCard: React.FC<InterviewCardProps> = ({ interview }) => {
 
   return (
     <div className="group relative h-[360px] rounded-xl overflow-hidden cursor-pointer bg-surface border border-white/5 shadow-lg hover:shadow-2xl transition-all duration-300">
-      <img 
-        src={displaySrc} 
-        alt={interview.title}
-        className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-        onError={() => setHasError(true)}
-      />
+      {isVideoUrl(interview.coverImage) ? (
+        <video
+          src={interview.coverImage}
+          autoPlay
+          muted
+          loop
+          playsInline
+          className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+          onError={() => setHasError(true)}
+        />
+      ) : (
+        <img 
+          src={displaySrc} 
+          alt={interview.title}
+          className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+          onError={() => setHasError(true)}
+        />
+      )}
       <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent opacity-90 transition-opacity" />
       
       {/* Play Icon Centered */}

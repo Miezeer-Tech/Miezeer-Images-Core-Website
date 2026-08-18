@@ -1,16 +1,17 @@
-
 import React, { useState, useEffect } from 'react';
 import { GlassSearchBar } from './GlassSearchBar';
-import { SiteSettings } from '../types';
+import { SiteSettings, Subject } from '../types';
 
 interface HeroProps {
   onSearch: (query: string) => void;
   settings: SiteSettings | null;
+  subjects?: Subject[];
+  onSubjectSelect?: (subject: Subject) => void;
 }
 
 const HERO_CACHE_KEY = 'miezeer_hero_image_url';
 
-export const Hero: React.FC<HeroProps> = ({ onSearch, settings }) => {
+export const Hero: React.FC<HeroProps> = ({ onSearch, settings, subjects, onSubjectSelect }) => {
   const [query, setQuery] = useState('');
 
   // Read from localStorage immediately for instant LCP on repeat visits
@@ -75,6 +76,8 @@ export const Hero: React.FC<HeroProps> = ({ onSearch, settings }) => {
             placeholder="Search Event Name or Person Name"
             showButton={true}
             className="mb-8 w-full shadow-2xl"
+            subjects={subjects}
+            onSubjectSelect={onSubjectSelect}
           />
 
           {/* Glass Pills */}

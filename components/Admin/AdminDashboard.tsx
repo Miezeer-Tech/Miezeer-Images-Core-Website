@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { LayoutDashboard, Image, Layers, Calendar, Video, Users, Megaphone, Settings, Database, LogOut, Home, UserCheck, Tag } from 'lucide-react';
+import { LayoutDashboard, Image, Layers, Calendar, Video, Users, Megaphone, Settings, Database, LogOut, Home, UserCheck, Tag, ScanFace, Camera } from 'lucide-react';
 import { OverviewTab } from './OverviewTab';
 import { AssetsTab } from './AssetsTab';
 import { CollectionsTab } from './CollectionsTab';
@@ -8,7 +8,8 @@ import { AdsTab } from './AdsTab';
 import { SettingsTab } from './SettingsTab';
 import { ManagementTabs } from './ManagementTabs';
 import { CategoriesTab } from './CategoriesTab';
-import { GalleryImage, GalleryVideo, Event, Interview, Collection, Campaign, Subject, ProfileClaim, SiteSettings, Transaction, User, Category, DownloadLog } from '../../types';
+import { SubmissionsTab } from './SubmissionsTab';
+import { GalleryImage, GalleryVideo, Event, Interview, Collection, Campaign, Subject, ProfileClaim, SiteSettings, Transaction, User, Category, DownloadLog, EventSubmission } from '../../types';
 
 import { DataService } from '../../services/dataService';
 import { ClaimService } from '../../services/claimService';
@@ -50,6 +51,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
   const [users, setUsers] = useState<User[]>([]);
   const [downloadLogs, setDownloadLogs] = useState<DownloadLog[]>([]);
   const [trafficLogs, setTrafficLogs] = useState<any[]>([]);
+  const [pendingTagsCount, setPendingTagsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
 
@@ -70,6 +72,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
       unsubscribers.push(DataService.subscribe('claims', (data) => setClaims(data)));
       unsubscribers.push(DataService.subscribe('downloads_log', (data) => setDownloadLogs(data)));
       unsubscribers.push(DataService.subscribe('traffic_log', (data) => setTrafficLogs(data)));
+      // Pending face tags from Known Faces auto-matching
+      unsubscribers.push(DataService.subscribe('pending_tags', (data) =>
+        setPendingTagsCount(data.filter((t: any) => t.status === 'Pending').length)
+      ));
 
       setLoading(false);
     } catch (err) {
@@ -171,12 +177,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
 
   const menuItems = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'assets', label: 'Assets', icon: Image },
+    { id: 'assets', label: 'Assets', icon: Image, badge: pendingTagsCount > 0 ? pendingTagsCount : undefined },
     { id: 'categories', label: 'Categories', icon: Tag },
     { id: 'collections', label: 'Collections', icon: Layers },
     { id: 'events', label: 'Events', icon: Calendar },
     { id: 'interviews', label: 'Interviews', icon: Video },
     { id: 'profiles', label: 'Profiles', icon: Users },
+    { id: 'submissions', label: 'Event Submissions', icon: Camera },
     { id: 'claims', label: 'Claims', icon: UserCheck },
     { id: 'users', label: 'Users', icon: Users },
     { id: 'ads', label: 'Campaigns', icon: Megaphone },
@@ -278,6 +285,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
         setImages, setEvents, setInterviews, setVideos, setSubjects: props.setSubjects, setAllUsers: setUsers,
         onViewSubject: props.onViewSubject, onApproveClaim: handleApproveClaim, onRejectClaim: handleRejectClaim
       }} />;
+      case 'submissions': return <SubmissionsTab subjects={props.subjects} setSubjects={props.setSubjects} events={events} onViewSubject={props.onViewSubject} />;
       case 'claims': return <ManagementTabs tab="claims" data={{
         images, events, interviews, videos, subjects: props.subjects, claims, users
       }} setters={{
@@ -316,6 +324,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = (props) => {
                 {item.label}
                 {item.id === 'claims' && pendingClaims > 0 && (
                   <span className="ml-auto bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{pendingClaims}</span>
+                )}
+                {(item as any).badge && item.id !== 'claims' && (
+                  <span className="ml-auto bg-purple-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
+                    <ScanFace size={8} />{(item as any).badge}
+                  </span>
                 )}
               </button>
             );

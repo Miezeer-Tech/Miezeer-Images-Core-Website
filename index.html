@@ -6,6 +6,8 @@
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Miezeer Images</title>
+  <!-- Google AdSense Publisher Script -->
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5808092781561302" crossorigin="anonymous"></script>
   <link rel="icon" type="image/png" href="/favicon.png" />
 
   <!-- Preconnect to Firebase Storage for faster hero image loading -->
@@ -175,6 +177,19 @@
       <div class="logo"></div>
     </div>
   </div>
+  <script>
+    window.addEventListener('error', function(e) {
+      if (e.target && (e.target.tagName === 'SCRIPT' || e.target.tagName === 'LINK')) {
+        var key = 'miezeer_asset_reload';
+        var last = sessionStorage.getItem(key);
+        var now = Date.now();
+        if (!last || (now - parseInt(last)) > 10000) {
+          sessionStorage.setItem(key, String(now));
+          window.location.reload();
+        }
+      }
+    }, true);
+  </script>
   <script type="module" src="/index.tsx"></script>
 </body>
 

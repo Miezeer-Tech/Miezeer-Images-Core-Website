@@ -15,6 +15,7 @@ interface MasonryGridProps {
   isClipsOnly?: boolean;
   mediaConfig?: { [imageId: string]: { isHidden?: boolean; order?: number } };
   isOwner?: boolean;
+  onToggleVisibility?: (e: React.MouseEvent, imageId: string) => void;
 }
 
 export const MasonryGrid: React.FC<MasonryGridProps> = ({
@@ -28,12 +29,9 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
   contextName,
   isClipsOnly = false,
   mediaConfig,
-  isOwner = false
+  isOwner = false,
+  onToggleVisibility
 }) => {
-  // Stable column distribution for Masonry layout.
-  // CSS `columns-X` is unstable because it re-balances column heights when new items are added,
-  // making images "jump" columns or appear multiple times as they shift in/out of view.
-  // We manually distribute images into N columns to guarantee they never move once rendered.
   const [columns, setColumns] = useState(1);
 
   useEffect(() => {
@@ -63,29 +61,34 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
     );
   }
 
-  // Create column buckets using a Greedy Balanced Distribution.
-  // We place each image into the column that is currently the "shortest" based on 
-  // aspect ratios. This prevents the large vertical gaps seen in simple index-based grids.
-  // Because the input `media` array is stably sorted, this distribution is also stable.
+  // Distribute items into N columns by adding each item to the shortest column.
+  // This balances total column heights perfectly, eliminating empty gaps in the grid.
   const columnData = Array.from({ length: columns }, () => [] as (GalleryImage | GalleryVideo)[]);
   const columnHeights = Array.from({ length: columns }, () => 0);
 
   media.forEach((item) => {
-    // Find the current shortest column
-    let shortestIndex = 0;
+    // Find the index of the shortest column
+    let minColIndex = 0;
+    let minHeight = columnHeights[0];
+
     for (let i = 1; i < columns; i++) {
-      if (columnHeights[i] < columnHeights[shortestIndex]) {
-        shortestIndex = i;
+      if (columnHeights[i] < minHeight) {
+        minHeight = columnHeights[i];
+        minColIndex = i;
       }
     }
 
-    // Add to shortest column and update its height tracker
-    columnData[shortestIndex].push(item);
-    
-    // Normalize height by width to get relative aspect ratio (default to 1.5 for unknown)
-    const ratio = (item.height && item.width) ? (item.height / item.width) : 1.5;
-    // Add the ratio plus the fixed gap/padding factor (approx 1.0 item height equivalent)
-    columnHeights[shortestIndex] += ratio;
+    // Estimate item aspect ratio (height / width)
+    let ratio = 1.0; // default square
+    if (item.width && item.height && item.width > 0) {
+      ratio = item.height / item.width;
+      // Clamp ratio to reasonable bounds (0.5 to 2.0) to prevent outliers
+      ratio = Math.max(0.5, Math.min(2.0, ratio));
+    }
+
+    columnData[minColIndex].push(item);
+    // Accumulate height estimate (aspect ratio + vertical gap padding)
+    columnHeights[minColIndex] += ratio + 0.08;
   });
 
   return (
@@ -108,6 +111,8 @@ export const MasonryGrid: React.FC<MasonryGridProps> = ({
                   contextName={contextName}
                   isClipsOnly={isClipsOnly}
                   isHidden={!!isHidden}
+                  isOwner={isOwner}
+                  onToggleVisibility={onToggleVisibility}
                 />
               );
             })}

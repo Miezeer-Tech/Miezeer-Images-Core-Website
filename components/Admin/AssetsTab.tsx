@@ -565,7 +565,7 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                             key={item.id}
                             className="break-inside-avoid relative group rounded-xl overflow-hidden bg-surface border border-white/10 mb-4"
                         >
-                            {/* Selection Checkbox - Moved outside click area for isolation */}
+                            {/* Selection Checkbox */}
                             <div
                                 className={`absolute top-3 left-3 z-30 transition-opacity ${selectedIds.has(item.id) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
                                 onClick={(e) => e.stopPropagation()}
@@ -578,6 +578,40 @@ export const AssetsTab: React.FC<AssetsTabProps> = ({ images, videos, subjects =
                                     onChange={() => toggleSelect(item.id)}
                                 />
                             </div>
+
+                            {/* Tagged Purple Dots Indicator */}
+                            {(() => {
+                                const rawTags = (item as any).taggedSubjects;
+                                const taggedCount = Array.isArray(rawTags)
+                                    ? rawTags.length
+                                    : (typeof rawTags === 'string' && rawTags.trim() ? rawTags.split(',').filter(Boolean).length : 0);
+                                if (taggedCount > 0) {
+                                    return (
+                                        <div
+                                            className="absolute top-3 right-3 z-20 flex items-center gap-1 bg-black/80 backdrop-blur-md px-2 py-1 rounded-full border border-purple-500/50 shadow-[0_0_12px_rgba(168,85,247,0.6)]"
+                                            title={`Tagged: ${taggedCount} person${taggedCount > 1 ? 's' : ''}`}
+                                        >
+                                            {Array.from({ length: Math.min(taggedCount, 4) }).map((_, idx) => (
+                                                <span
+                                                    key={idx}
+                                                    className="w-2.5 h-2.5 rounded-full bg-purple-500 border border-purple-300 shadow-[0_0_8px_rgba(168,85,247,0.9)] inline-block"
+                                                />
+                                            ))}
+                                            {taggedCount > 4 && (
+                                                <span className="text-[10px] font-bold text-purple-300 ml-0.5">+{taggedCount - 4}</span>
+                                            )}
+                                        </div>
+                                    );
+                                }
+                                return (
+                                    <div
+                                        className="absolute top-3 right-3 z-20 opacity-0 group-hover:opacity-100 transition-opacity bg-black/70 backdrop-blur-md px-2 py-0.5 rounded-full border border-white/10 text-[10px] font-bold text-gray-400"
+                                        title="Untagged photo"
+                                    >
+                                        Untagged
+                                    </div>
+                                );
+                            })()}
 
                             {/* Click Area for Edit */}
                             <div

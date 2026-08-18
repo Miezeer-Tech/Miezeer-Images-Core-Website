@@ -45,10 +45,8 @@ export const DataService = {
         const colName = COLLECTION_MAP[resource] || resource;
 
         try {
-            // For users, fetch all without sort to ensure we don't miss legacy records without createdAt
-            if (resource === 'users') {
-                // For users, we typically want "all" in admin, but if a limit is requested, apply it.
-                // However, the simple fetch doesn't support order, so limit might get random docs.
+            // For users and subjects, fetch all without sort to ensure we don't miss legacy records without createdAt
+            if (resource === 'users' || resource === 'subjects') {
                 const simpleQ = limitCount
                     ? query(collection(db, colName), limit(limitCount))
                     : collection(db, colName);
@@ -176,7 +174,13 @@ export const DataService = {
      * Query by specific field
      */
     getByField: async <T>(resource: string, field: string, value: string | number | boolean, operator: '==' | 'array-contains' = '=='): Promise<T[]> => {
-        const db = getDb();
+        // Wait up to 3s for Firebase to initialize (fixes race condition on SSR-rewritten routes)
+        let db = getDb();
+        if (!db) {
+            const { initializeFirebase } = await import('./firebase');
+            await initializeFirebase();
+            db = getDb();
+        }
         if (!db) return [];
 
         const colName = COLLECTION_MAP[resource] || resource;
@@ -189,29 +193,8 @@ export const DataService = {
             });
             return results;
         } catch (error) {
-            // Fallback for missing indexes or other errors
             console.error(`DataService: Query failed for ${resource} where ${field} ${operator} ${value}`, error);
-
-            // Emergency client-side fallback (expensive but functional for small datasets)
-            try {
-                const fallbackSnap = await getDocs(collection(db, colName));
-                const fallbackResults: T[] = [];
-                fallbackSnap.forEach((doc) => {
-                    const data = doc.data();
-                    if (operator === 'array-contains') {
-                        if (Array.isArray(data[field]) && data[field].includes(value)) {
-                            fallbackResults.push({ id: doc.id, ...data } as unknown as T);
-                        }
-                    } else {
-                        if (data[field] === value) {
-                            fallbackResults.push({ id: doc.id, ...data } as unknown as T);
-                        }
-                    }
-                });
-                return fallbackResults;
-            } catch (e) {
-                return [];
-            }
+            return [];
         }
     },
 
@@ -225,8 +208,8 @@ export const DataService = {
         const colName = COLLECTION_MAP[resource] || resource;
         let q;
 
-        if (resource === 'users') {
-            // For users, don't use orderBy by default as it filters out users missing the createdAt field
+        if (resource === 'users' || resource === 'subjects') {
+            // For users and subjects, don't use orderBy by default as it filters out records missing the createdAt field
             q = limitCount
                 ? query(collection(db, colName), limit(limitCount))
                 : query(collection(db, colName));

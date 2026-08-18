@@ -18,6 +18,10 @@ export interface GalleryImage {
   uploaderId?: string;
   views?: number;
   downloads?: number;
+  detectedFaces?: {
+    embeddingId: string;
+    box: { top: number; right: number; bottom: number; left: number; };
+  }[];
 }
 
 export interface GalleryVideo {
@@ -56,6 +60,18 @@ export interface Category {
   order?: number;
 }
 
+export interface EventSubmission {
+  id: string;
+  name: string;
+  instagram: string;
+  selfieUrl: string;
+  eventId?: string;
+  eventName?: string;
+  createdAt: number;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  subjectId?: string;
+}
+
 export interface Campaign {
   id: string;
   name: string;
@@ -63,9 +79,10 @@ export interface Campaign {
   placementContext: 'Site' | 'Collection' | 'Event' | 'Image';
   placementId?: string;
   excludedIds?: string[];
-  adType: 'Image' | 'Video';
+  adType: 'Image' | 'Video' | 'Google';
   sourceType: 'Upload' | 'YouTube';
   mediaUrl: string;
+  adCode?: string;
   adTitle: string;
   adLink: string;
   adCTA: string;
@@ -117,6 +134,7 @@ export interface Subject {
   };
   isClaimed: boolean;
   ownerId?: string;
+  referenceEmbeddingIds?: string[]; // Known Faces Roster: IDs from ai_embeddings collection
   mediaConfig?: {
     [imageId: string]: {
       isHidden?: boolean;
@@ -185,4 +203,21 @@ export interface DownloadLog {
   thumbnail: string;
   type: 'Image' | 'Video';
   timestamp: number;
+}
+
+export interface PendingTag {
+  id: string;
+  imageId: string;
+  eventId?: string;
+  subjectId: string;
+  embeddingId: string;
+  confidenceScore: number;
+  boundingBox: {
+    top: number;
+    right: number;
+    bottom: number;
+    left: number;
+  };
+  createdAt: any;
+  status: 'Pending' | 'Approved' | 'Rejected';
 }

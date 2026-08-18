@@ -14,6 +14,8 @@ interface ImageCardProps {
   contextName?: string;
   isClipsOnly?: boolean;
   isHidden?: boolean;
+  isOwner?: boolean;
+  onToggleVisibility?: (e: React.MouseEvent, imageId: string) => void;
 }
 
 export const ImageCard: React.FC<ImageCardProps> = ({
@@ -26,7 +28,9 @@ export const ImageCard: React.FC<ImageCardProps> = ({
   subjects = [],
   contextName,
   isClipsOnly = false,
-  isHidden = false
+  isHidden = false,
+  isOwner = false,
+  onToggleVisibility
 }) => {
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
@@ -58,12 +62,12 @@ export const ImageCard: React.FC<ImageCardProps> = ({
   const imageItem = item as GalleryImage;
   const displaySrc = imageItem.optimizedUrl || getOptimizedUrl(imageItem.url, 800);
 
-  // Dimming logic: Dim if showing clips only and this is an image
-  const isDimmed = isClipsOnly && !isVideo;
+  // Dimming logic: Dim if showing clips only and this is an image, or if the image is explicitly hidden
+  const isDimmed = (isClipsOnly && !isVideo) || isHidden;
 
   return (
     <div
-      className={`relative group rounded-2xl overflow-hidden bg-surface border border-white/5 transition-all duration-700 cursor-zoom-in mb-6 break-inside-avoid ${isDimmed ? 'opacity-20 grayscale brightness-50 scale-95 blur-[2px]' : 'hover:shadow-2xl hover:shadow-primary/5'
+      className={`relative group rounded-2xl overflow-hidden bg-surface border border-white/5 transition-all duration-700 cursor-zoom-in mb-6 break-inside-avoid ${isDimmed ? 'opacity-40 grayscale-[50%] brightness-75 scale-95' : 'hover:shadow-2xl hover:shadow-primary/5'
         }`}
       onClick={() => isVideo ? (onVideoClick && onVideoClick(item as GalleryVideo)) : onClick(item as GalleryImage)}
     >
@@ -126,8 +130,23 @@ export const ImageCard: React.FC<ImageCardProps> = ({
           </div>
         )}
 
+        {/* Owner Visibility Toggle - Permanent on Mobile/Desktop for easy access */}
+        {isOwner && onToggleVisibility && !isVideo && (
+          <button
+            onClick={(e) => { e.stopPropagation(); e.preventDefault(); onToggleVisibility(e, item.id); }}
+            className={`absolute top-3 right-3 z-30 p-2.5 rounded-full backdrop-blur-xl border transition-all duration-300 shadow-xl ${isHidden
+              ? 'bg-yellow-500 text-black border-yellow-500 shadow-yellow-500/30'
+              : 'bg-black/60 text-white border-white/20 hover:bg-yellow-500 hover:text-black hover:border-yellow-500'
+              }`}
+            aria-label={isHidden ? "Unhide from public" : "Hide from public"}
+            title={isHidden ? "Unhide from public" : "Hide from public"}
+          >
+            {isHidden ? <EyeOff size={16} /> : <EyeOff size={16} />}
+          </button>
+        )}
+
         {/* Hidden Image Badge — visible only to profile owners */}
-        {isHidden && (
+        {isHidden && !isOwner && (
           <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5 bg-yellow-500/80 backdrop-blur-md text-black px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider shadow-lg">
             <EyeOff size={12} />
             <span>Hidden</span>
@@ -136,8 +155,9 @@ export const ImageCard: React.FC<ImageCardProps> = ({
       </div>
 
       {/* Content Overlay - Slides up on hover */}
-      <div className={`absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-all duration-400 flex flex-col justify-between p-5 z-20 ${isDimmed ? 'hidden' : ''}`}>
-        <div className="flex justify-end gap-2 translate-y-[-10px] group-hover:translate-y-0 transition-transform duration-500">
+      <div className={`absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-all duration-400 flex flex-col justify-between p-5 z-20 pointer-events-none ${isClipsOnly && !isVideo ? 'hidden' : ''}`}>
+        <div className="flex justify-end gap-2 translate-y-[-10px] group-hover:translate-y-0 transition-transform duration-500 pointer-events-auto">
+
           {!isVideo && (
             <button
               onClick={(e) => { e.stopPropagation(); onSave && onSave(e, item as GalleryImage); }}

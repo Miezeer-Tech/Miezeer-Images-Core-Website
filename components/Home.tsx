@@ -1,4 +1,3 @@
-
 import React from 'react';
 import { Hero } from './Hero';
 import { Event, Interview, Subject, SiteSettings, Category } from '../types';
@@ -10,7 +9,7 @@ interface HomeProps {
     onEventClick: (event: Event) => void;
     onInterviewClick: (interview: Interview) => void;
     onSearch: (query: string) => void;
-    onNavigate: (view: 'events' | 'interviews' | 'gallery') => void;
+    onNavigate: (view: any, data?: any) => void;
     subjects?: Subject[];
     settings: SiteSettings | null;
     categories: Category[];
@@ -29,7 +28,12 @@ export const Home: React.FC<HomeProps> = ({
 }) => {
     return (
         <div className="w-full animate-fade-in pb-20">
-            <Hero onSearch={onSearch} settings={settings} />
+            <Hero
+                onSearch={onSearch}
+                settings={settings}
+                subjects={subjects}
+                onSubjectSelect={(sub) => onNavigate('subject-profile', sub)}
+            />
 
             {/* Dynamic Categories Nav (Smooth Scroll Glass) */}
             <div className="sticky top-16 z-40 bg-black/60 backdrop-blur-xl border-b border-white/5 supports-[backdrop-filter]:bg-black/30">
@@ -45,7 +49,7 @@ export const Home: React.FC<HomeProps> = ({
                             <button
                                 key={cat.id}
                                 onClick={() => onSearch(cat.name)}
-                                className="text-xs font-medium px-5 py-2 rounded-full transition-all duration-300 text-white/60 border border-white/5 hover:text-white hover:bg-white/5 hover:border-white/10 active:scale-95"
+                                className="text-xs font-medium px-5 py-2 rounded-full transition-all duration-300 text-white/60 border border-white/5 hover:text-white hover:bg-white/5 hover:border-white/10 active:scale-95 text-[11px]"
                             >
                                 {cat.name}
                             </button>

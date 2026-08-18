@@ -28,16 +28,30 @@ export const InterviewDetails: React.FC<InterviewDetailsProps> = ({ interview, v
             {/* Header */}
             <div className="relative h-[60vh] min-h-[500px] w-full overflow-hidden">
                 {!heroError ? (
-                    <img
-                        src={interview.coverImage}
-                        alt={interview.title}
-                        className="w-full h-full object-cover brightness-[0.4]"
-                        onError={() => setHeroError(true)}
-                    />
+                    isVideoUrl(interview.coverImage) ? (
+                        <video
+                            src={interview.coverImage}
+                            autoPlay
+                            muted
+                            loop
+                            playsInline
+                            className="absolute inset-0 w-full h-full object-cover"
+                            onError={() => setHeroError(true)}
+                        />
+                    ) : (
+                        <img
+                            src={interview.coverImage}
+                            alt={interview.title}
+                            className="absolute inset-0 w-full h-full object-cover"
+                            onError={() => setHeroError(true)}
+                        />
+                    )
                 ) : (
                     <div className="w-full h-full bg-gradient-to-br from-gray-900 via-gray-800 to-black" />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent" />
+                {/* Hardware accelerated brightness overlay */}
+                <div className="absolute inset-0 bg-black/60 z-0" />
+                <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent z-0" />
 
                 <div className="absolute inset-0 flex flex-col justify-end px-4 sm:px-8 pb-12 max-w-7xl mx-auto">
                     <button

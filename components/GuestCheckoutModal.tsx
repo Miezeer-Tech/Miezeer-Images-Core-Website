@@ -57,7 +57,10 @@ export const GuestCheckoutModal: React.FC<GuestCheckoutModalProps> = ({ isOpen, 
 
         try {
             // Use our own Backend Proxy to fetch the file server-side.
-            const proxyUrl = `/api/proxy-download?url=${encodeURIComponent(item.url)}&filename=${filename}`;
+            // Bypass Firebase Hosting limits (32MB) for videos by routing directly to Cloud Run
+            const proxyUrl = isVideo
+                ? `https://proxydownload-bvjxkmriwa-uc.a.run.app/?url=${encodeURIComponent(item.url)}&filename=${filename}`
+                : `/api/proxy-download?url=${encodeURIComponent(item.url)}&filename=${filename}`;
 
             const response = await fetch(proxyUrl);
             if (!response.ok) throw new Error("Download proxy failed");

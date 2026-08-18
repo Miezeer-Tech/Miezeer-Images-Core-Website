@@ -1,7 +1,28 @@
 {
-    "functions": {
-        "source": "functions"
-    },
+    "functions": [
+        {
+            "source": "functions",
+            "codebase": "default",
+            "ignore": [
+                "node_modules",
+                ".git",
+                "firebase-debug.log",
+                "firebase-debug.*.log"
+            ]
+        },
+        {
+            "source": "functions-python",
+            "codebase": "python_ai",
+            "runtime": "python312",
+            "ignore": [
+                "venv",
+                ".git",
+                "firebase-debug.log",
+                "firebase-debug.*.log",
+                "__pycache__"
+            ]
+        }
+    ],
     "hosting": {
         "public": "dist",
         "ignore": [
@@ -38,6 +59,15 @@
                 ]
             },
             {
+                "source": "/",
+                "headers": [
+                    {
+                        "key": "Cache-Control",
+                        "value": "max-age=0, no-cache, no-store, must-revalidate"
+                    }
+                ]
+            },
+            {
                 "source": "sw.js",
                 "headers": [
                     {
@@ -48,10 +78,6 @@
             }
         ],
         "rewrites": [
-            {
-                "source": "/sitemap.xml",
-                "function": "ssr"
-            },
             {
                 "source": "/api/proxy-download",
                 "function": "proxyDownload"
@@ -69,12 +95,12 @@
                 "function": "ssr"
             },
             {
-                "source": "/search",
+                "source": "/search/**",
                 "function": "ssr"
             },
             {
                 "source": "**",
-                "function": "ssr"
+                "destination": "/index.html"
             }
         ]
     }

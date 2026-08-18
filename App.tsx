@@ -33,15 +33,20 @@ const LicensingPage = lazy(() => import('./components/LicensingPage').then(m => 
 const Gallery = lazy(() => import('./components/Gallery').then(m => ({ default: m.Gallery })));
 const NotFound = lazy(() => import('./components/NotFound').then(m => ({ default: m.NotFound })));
 const Footer = lazy(() => import('./components/Footer').then(m => ({ default: m.Footer })));
+const IntakePage = lazy(() => import('./components/IntakePage').then(m => ({ default: m.IntakePage })));
 
 // Re-import Types
 import { User, GalleryImage, GalleryVideo, Event, Interview, Collection, Subject, SiteSettings, AspectRatio, Category, Campaign } from './types';
 import type { AnalyticsService } from './services/analyticsService';
-// Firebase types are not strictly needed as values, but helpful for TS if we keep interfaces. 
-// We will use 'import type' or implicit types from dynamic imports.
+import { DataService } from './services/dataService';
+import { initializeFirebase } from './services/firebase';
+
+// Initialize Firebase immediately at module load — ensures Firestore is ready
+// before any component or useEffect tries to query it (critical for SSR-rewritten routes)
+initializeFirebase().catch(() => {});
 
 // Loading fallback for lazy components
-const LoadingFallback = () => (
+const LoadingFallback = ({ message }: { message?: string }) => (
   <div className="fixed inset-0 bg-black flex flex-col items-center justify-center z-[100]">
     <div className="relative group">
       {/* Animated Glow Effect */}
@@ -53,6 +58,9 @@ const LoadingFallback = () => (
     </div>
     <div className="mt-8 flex flex-col items-center gap-2">
       <h2 className="text-white text-xl font-black tracking-[0.3em] uppercase opacity-80">Miezeer</h2>
+      {message && (
+        <p className="text-primary text-xs font-bold tracking-[0.2em] uppercase animate-pulse mt-1">{message}</p>
+      )}
       <div className="flex gap-1.5 mt-2">
         <div className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce [animation-delay:-0.3s]"></div>
         <div className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce [animation-delay:-0.15s]"></div>
@@ -94,7 +102,6 @@ const EventDetailsWrapper = ({ events, images, onImageClick, subjects, navigate,
       const fetchFallback = async () => {
         setIsFetching(true);
         try {
-          const { DataService } = await import('./services/dataService');
           const results = await DataService.getByField<Event>('events', 'slug', slug);
           if (results.length > 0) {
             setLocalEvent(results[0]);
@@ -114,37 +121,73 @@ const EventDetailsWrapper = ({ events, images, onImageClick, subjects, navigate,
     }
   }, [slug, event, isFetching]);
 
-  // Memoize eventImages so a new array is NOT created on every App.tsx re-render
-  // (App.tsx re-renders whenever the Firestore settings listener fires, even without
-  // image data changing, which was causing filteredImages to re-sort mid-scroll)
-  const eventImages = useMemo(() => {
-    if (!images || !event?.id) return [];
-    
-    // FINAL GATEKEEPER DEDUP: Ensure no duplicate photos reach the event gallery.
-    // We deduplicate by base URL (ignoring tokens) primarily, then fallback to ID.
-    const seen = new Set<string>();
-    return images
-      .filter((i: GalleryImage) => i.eventId === event.id)
-      .filter(img => {
-        // High-priority dedup by filename (DSC09XXX) if available
-        const filename = (img.title && img.title.toUpperCase().startsWith('DSC')) 
-          ? img.title.toUpperCase().split('.')[0] 
-          : null;
-          
-        const rawUrl = img.url || img.optimizedUrl;
-        const urlKey = rawUrl ? rawUrl.split('?')[0] : null;
-        
-        const key = filename || urlKey || img.id;
-        
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [images, event?.id]);
+  const [localEventImages, setLocalEventImages] = useState<GalleryImage[]>([]);
+  const [isMediaFetching, setIsMediaFetching] = useState(true);
 
-  if (!event && (!isDataLoaded || isFetching)) return <LoadingFallback />;
+  useEffect(() => {
+    if (event?.id) {
+      let isMounted = true;
+      const timer = setTimeout(() => {
+        if (isMounted) setIsMediaFetching(false);
+      }, 3000);
+
+      const fetchEventImages = async () => {
+        setIsMediaFetching(true);
+        try {
+          const fetched = await DataService.getByField<GalleryImage>('images', 'eventId', event.id);
+          if (fetched && fetched.length > 0 && isMounted) {
+            setLocalEventImages(fetched);
+          }
+        } catch (e) {
+          console.error("Failed to fetch event images", e);
+        } finally {
+          if (isMounted) setIsMediaFetching(false);
+          clearTimeout(timer);
+        }
+      };
+      fetchEventImages();
+      return () => {
+        isMounted = false;
+        clearTimeout(timer);
+      };
+    } else {
+      setIsMediaFetching(false);
+    }
+  }, [event?.id]);
+
+  // Merge images from global state and targeted event query
+  const eventImages = useMemo(() => {
+    if (!event?.id) return [];
+    
+    const map = new Map<string, GalleryImage>();
+    if (images) {
+      images.filter((i: GalleryImage) => i.eventId === event.id).forEach((img: GalleryImage) => map.set(img.id, img));
+    }
+    localEventImages.forEach(img => map.set(img.id, img));
+    
+    const combined = Array.from(map.values());
+    const seen = new Set<string>();
+    return combined.filter(img => {
+      const filename = (img.title && img.title.toUpperCase().startsWith('DSC')) 
+        ? img.title.toUpperCase().split('.')[0] 
+        : null;
+        
+      const rawUrl = img.url || img.optimizedUrl;
+      const urlKey = rawUrl ? rawUrl.split('?')[0] : null;
+      const key = filename || urlKey || img.id;
+      
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [images, localEventImages, event?.id]);
+
+  if (!event && (!isDataLoaded || isFetching)) return <LoadingFallback message="Loading event..." />;
   if (!event) return <NotFound onNavigate={onNavigate} />;
+
+  if (isMediaFetching && eventImages.length === 0) {
+    return <LoadingFallback message="Loading event images..." />;
+  }
 
   return <EventDetails event={event} images={eventImages} onBack={() => navigate(-1)} onImageClick={onImageClick} subjects={subjects} />;
 };
@@ -161,7 +204,6 @@ const InterviewDetailsWrapper = ({ interviews, videos, onVideoClick, navigate, i
       const fetchFallback = async () => {
         setIsFetching(true);
         try {
-          const { DataService } = await import('./services/dataService');
           const results = await DataService.getByField<Interview>('interviews', 'slug', slug);
           if (results.length > 0) {
             setLocalInterview(results[0]);
@@ -195,35 +237,72 @@ const CollectionDetailsWrapper = ({ collections, images, onImageClick, subjects,
 
 const SubjectProfileWrapper = ({ subjects, images, videos, onImageClick, onVideoClick, onClaim, onEdit, user, navigate, isDataLoaded }: any) => {
   const { slug } = useParams();
-  const [localSubject, setLocalSubject] = useState<Subject | null>(null);
-  const [isFetching, setIsFetching] = useState(false);
 
-  const subject = subjects.find((s: Subject) => s.slug === slug || s.id === slug) || localSubject;
+  // Seed from SSR-injected subject data immediately — avoids waiting for Firestore hydration
+  const [localSubject, setLocalSubject] = useState<Subject | null>(() => {
+    if (typeof window !== 'undefined') {
+      const init = (window as any).INITIAL_SUBJECT;
+      if (init) {
+        const initSlug = init.slug || generateSlug(init.name || '');
+        if (initSlug === slug || init.id === slug || (init.name && generateSlug(init.name) === slug)) {
+          return init as Subject;
+        }
+      }
+    }
+    return null;
+  });
+
+  const [isFetching, setIsFetching] = useState(false);
+  const [isMediaFetching, setIsMediaFetching] = useState(true);
+  const [subjectImages, setSubjectImages] = useState<GalleryImage[]>([]);
+
+  // Synchronously match subject from global subjects state by ID, stored slug, or generated slug
+  const subject = useMemo(() => {
+    if (!slug) return null;
+    return subjects.find((s: Subject) =>
+      s.id === slug ||
+      s.slug === slug ||
+      (s.name && generateSlug(s.name) === slug)
+    ) || localSubject;
+  }, [subjects, slug, localSubject]);
 
   useEffect(() => {
     if (!subject && slug && !isFetching) {
       const fetchFallback = async () => {
         setIsFetching(true);
         try {
-          const { DataService } = await import('./services/dataService');
+          // 1. Try direct slug match in Firestore
           const results = await DataService.getByField<Subject>('subjects', 'slug', slug);
           if (results.length > 0) {
             setLocalSubject(results[0]);
-          } else {
-            // 2. Check by ID just in case
-            const byId = await DataService.getAll<Subject>('subjects');
-            const foundById = byId.find(s => s.id === slug);
-            if (foundById) {
-              setLocalSubject(foundById);
-            } else {
-              // 3. Fallback: Compare generated slugs (Sync with backend)
-              const generateSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').trim();
-              const foundByGeneratedSlug = byId.find(s => s.name && generateSlug(s.name) === slug);
-              if (foundByGeneratedSlug) setLocalSubject(foundByGeneratedSlug);
+            return;
+          }
+
+          // 2. Try direct ID match in Firestore
+          const { getDb } = await import('./services/firebase');
+          const { doc, getDoc } = await import('firebase/firestore');
+          const db = getDb();
+          if (db) {
+            const docRef = doc(db, 'subjects', slug);
+            const docSnap = await getDoc(docRef);
+            if (docSnap.exists()) {
+              setLocalSubject({ id: docSnap.id, ...docSnap.data() } as Subject);
+              return;
             }
           }
+
+          // 3. Fallback: Search all subjects in database using generated slug
+          const allSubjects = await DataService.getAll<Subject>('subjects');
+          const found = allSubjects.find((s: Subject) =>
+            s.id === slug ||
+            s.slug === slug ||
+            (s.name && generateSlug(s.name) === slug)
+          );
+          if (found) {
+            setLocalSubject(found);
+          }
         } catch (e) {
-          console.error("Fallback fetch failed", e);
+          console.error("Fallback subject fetch failed", e);
         } finally {
           setIsFetching(false);
         }
@@ -232,8 +311,73 @@ const SubjectProfileWrapper = ({ subjects, images, videos, onImageClick, onVideo
     }
   }, [slug, subject, isFetching]);
 
-  if (!subject && (!isDataLoaded || isFetching)) return <LoadingFallback />;
+  // Dedicated Firestore fetch for subject's tagged images
+  useEffect(() => {
+    if (subject?.id) {
+      let isMounted = true;
+      const timer = setTimeout(() => {
+        if (isMounted) setIsMediaFetching(false);
+      }, 3000);
+
+      const fetchSubjectMedia = async () => {
+        setIsMediaFetching(true);
+        try {
+          // Fetch images tagged with subject ID
+          const byId = await DataService.getByField<GalleryImage>('images', 'taggedSubjects', subject.id, 'array-contains');
+          
+          // Also fetch images tagged with subject slug if different
+          let bySlug: GalleryImage[] = [];
+          if (subject.slug && subject.slug !== subject.id) {
+            bySlug = await DataService.getByField<GalleryImage>('images', 'taggedSubjects', subject.slug, 'array-contains');
+          }
+
+          const map = new Map<string, GalleryImage>();
+          byId.forEach(img => map.set(img.id, img));
+          bySlug.forEach(img => map.set(img.id, img));
+
+          if (isMounted) setSubjectImages(Array.from(map.values()));
+        } catch (e) {
+          console.error("Failed to fetch subject images", e);
+        } finally {
+          if (isMounted) setIsMediaFetching(false);
+          clearTimeout(timer);
+        }
+      };
+      fetchSubjectMedia();
+      return () => {
+        isMounted = false;
+        clearTimeout(timer);
+      };
+    } else {
+      setIsMediaFetching(false);
+    }
+  }, [subject?.id, subject?.slug]);
+
+  const displayImages = useMemo(() => {
+    if (!subject?.id) return [];
+    const map = new Map<string, GalleryImage>();
+    if (images) {
+      images.forEach((img: GalleryImage) => {
+        if (
+          img.taggedSubjects?.includes(subject.id) ||
+          (subject.slug && img.taggedSubjects?.includes(subject.slug)) ||
+          img.subjectId === subject.id
+        ) {
+          map.set(img.id, img);
+        }
+      });
+    }
+    subjectImages.forEach(img => map.set(img.id, img));
+    return Array.from(map.values());
+  }, [images, subjectImages, subject?.id, subject?.slug]);
+
+  if (!subject && (!isDataLoaded || isFetching)) return <LoadingFallback message="Loading profile..." />;
   if (!subject) return <div className="text-center py-20 text-gray-500">Profile not found.</div>;
+
+  // Show Miezeer logo loading screen until media fetch finishes if no initial images found
+  if (isMediaFetching && displayImages.length === 0) {
+    return <LoadingFallback message="Loading profile images..." />;
+  }
 
   // Pass a wrapper to onClaim/onEdit that knows the current subject
   const handleClaim = () => onClaim(subject);
@@ -254,12 +398,7 @@ const SubjectProfileWrapper = ({ subjects, images, videos, onImageClick, onVideo
       </Helmet>
       <SubjectProfile
         subject={subject}
-        images={images.filter((i: GalleryImage) =>
-          i.taggedSubjects?.includes(subject.id) ||
-          (subject.slug && i.taggedSubjects?.includes(subject.slug)) ||
-          i.taggedSubjects?.includes(subject.name) ||
-          i.taggedSubjects?.includes('41fdf4c8-f60c-4897-8e24-5c1d24095d5c')
-        )}
+        images={displayImages}
         videos={videos.filter((v: GalleryVideo) =>
           v.taggedSubjects?.includes(subject.id) ||
           (subject.slug && v.taggedSubjects?.includes(subject.slug)) ||
@@ -286,17 +425,46 @@ const SearchWrapper = ({ images, subjects, onImageClick, onSubjectClick, isDataL
   const effectiveImages = ssrResults?.images?.length > 0 ? ssrResults.images : images;
   const effectiveSubjects = ssrResults?.subjects?.length > 0 ? ssrResults.subjects : subjects;
 
-  if (!isDataLoaded && effectiveImages.length === 0 && effectiveSubjects.length === 0) return <LoadingFallback />;
+  const isLoading = !isDataLoaded && (effectiveImages || []).length === 0 && (effectiveSubjects || []).length === 0;
 
-  const filteredImages = effectiveImages.filter((i: GalleryImage) =>
-    i.title.toLowerCase().includes(query.toLowerCase()) ||
-    i.category?.toLowerCase().includes(query.toLowerCase())
-  );
-  const filteredSubjects = effectiveSubjects.filter((s: Subject) =>
-    s.name.toLowerCase().includes(query.toLowerCase())
+  const q = query.trim().toLowerCase();
+
+  const filteredSubjects = (effectiveSubjects || []).filter((s: Subject) =>
+    s.name?.toLowerCase().includes(q) ||
+    (s.role && s.role.toLowerCase().includes(q))
   );
 
-  return <SearchResults query={query} images={filteredImages} foundSubjects={filteredSubjects} onImageClick={onImageClick} onSubjectClick={onSubjectClick} subjects={subjects} />;
+  // Collect identifiers (IDs, slugs, names) for all matched subjects
+  const matchedSubjectIdentifiers = new Set<string>();
+  filteredSubjects.forEach((s: Subject) => {
+    if (s.id) matchedSubjectIdentifiers.add(s.id);
+    if (s.slug) matchedSubjectIdentifiers.add(s.slug);
+    if (s.name) matchedSubjectIdentifiers.add(s.name.toLowerCase());
+  });
+
+  const filteredImages = (effectiveImages || []).filter((i: GalleryImage) => {
+    if (!q) return true;
+    if (i.title?.toLowerCase().includes(q)) return true;
+    if (i.category?.toLowerCase().includes(q)) return true;
+    if (i.description?.toLowerCase().includes(q)) return true;
+
+    // Check taggedSubjects for direct matches or matching subject identifiers
+    if (i.taggedSubjects) {
+      const tags = Array.isArray(i.taggedSubjects)
+        ? i.taggedSubjects
+        : typeof i.taggedSubjects === 'string'
+        ? (i.taggedSubjects as string).split(',').map(t => t.trim())
+        : [];
+      return tags.some(tag => {
+        const tagStr = String(tag).toLowerCase();
+        return tagStr.includes(q) || matchedSubjectIdentifiers.has(tag) || matchedSubjectIdentifiers.has(tagStr);
+      });
+    }
+
+    return false;
+  });
+
+  return <SearchResults query={query} images={filteredImages} foundSubjects={filteredSubjects} onImageClick={onImageClick} onSubjectClick={onSubjectClick} subjects={subjects} isLoading={isLoading} />;
 };
 
 export const App: React.FC = () => {
@@ -421,6 +589,47 @@ export const App: React.FC = () => {
                 });
                 setUser(newUser);
               }
+
+              // --- Auto-link approved claims to real Firebase UID ---
+              // Fixes: users who claimed a profile before signing in get a placeholder ownerId.
+              // On every login, re-check and relink so "Manage Profile" works immediately.
+              try {
+                const { collection: col, query: fq, where, getDocs: gd, updateDoc: upd, doc: fd } = await import('firebase/firestore');
+                const claimsSnap = await gd(fq(
+                  col(db, 'profile_claims'),
+                  where('claimantEmail', '==', firebaseUser.email),
+                  where('status', '==', 'Approved')
+                ));
+                for (const claimDoc of claimsSnap.docs) {
+                  const claim = claimDoc.data();
+                  if (claim.subjectId) {
+                    const subjectRef = fd(db, 'subjects', claim.subjectId);
+                    const subjectSnap = await getDoc(subjectRef);
+                    if (subjectSnap.exists()) {
+                      const subjectData = subjectSnap.data();
+                      // Only relink if ownerId is missing or a placeholder (not a real Firebase UID)
+                      if (!subjectData.ownerId || subjectData.ownerId.startsWith('claim_')) {
+                        await upd(subjectRef, { ownerId: firebaseUser.uid, isClaimed: true });
+                        // Upgrade user role to Subject if still Customer
+                        const userRef2 = fd(db, 'users', firebaseUser.uid);
+                        const userSnap2 = await getDoc(userRef2);
+                        if (userSnap2.exists() && userSnap2.data().role === 'Customer') {
+                          await upd(userRef2, { role: 'Subject' });
+                          setUser(prev => prev ? { ...prev, role: 'Subject' } : prev);
+                        }
+                        // Update local subjects state so UI updates instantly
+                        setSubjects(prev => prev.map(s =>
+                          s.id === claim.subjectId ? { ...s, ownerId: firebaseUser.uid, isClaimed: true } : s
+                        ));
+                        console.log(`[ClaimLinker] Linked ${firebaseUser.email} as owner of subject ${claim.subjectId}`);
+                      }
+                    }
+                  }
+                }
+              } catch (linkErr) {
+                console.warn('[ClaimLinker] Could not auto-link claims (non-critical):', linkErr);
+              }
+
             } catch (error) {
               console.error("Error fetching user details:", error);
             }
@@ -508,13 +717,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const { initializeFirebase } = await import('./services/firebase');
-        const { DataService } = await import('./services/dataService');
-
         await initializeFirebase(); // Ensure DB is ready for DataService
 
         const [imgs, vids, evts, ints, cols, subs, cats, cmps] = await Promise.all([
-          DataService.getAll<GalleryImage>('images'), // Get all for full profile counts
+          DataService.getAll<GalleryImage>('images', 300), // Cap at 300 for fast load; profiles use targeted queries
           DataService.getAll<GalleryVideo>('videos', 50), // Increased video limit
           DataService.getAll<Event>('events', 20),        // Limit to 20 newest events
           DataService.getAll<Interview>('interviews', 20),// Limit to 20 newest interviews
@@ -572,11 +778,7 @@ export const App: React.FC = () => {
       }
     };
 
-    if ('requestIdleCallback' in window) {
-      (window as any).requestIdleCallback(() => fetchData(), { timeout: 2000 });
-    } else {
-      setTimeout(fetchData, 100);
-    }
+    fetchData();
   }, []);
 
   // --- Standardized Navigation Handler ---
@@ -1119,6 +1321,7 @@ export const App: React.FC = () => {
             } />
             <Route path="/booking" element={<BookingPage />} />
             <Route path="/licensing" element={<LicensingPage />} />
+            <Route path="/intake" element={<IntakePage onNavigate={handleNavigation} />} />
 
             {/* Catch-all 404 Not Found Route */}
             <Route path="*" element={<NotFound onNavigate={handleNavigation} />} />

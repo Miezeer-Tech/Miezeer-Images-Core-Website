@@ -137,7 +137,7 @@ export const EventsGrid: React.FC<EventsGridProps> = ({ events, images = [], sub
         </p>
         <div className="max-w-xl">
           {/* Search Mode Toggles */}
-          <div className="flex gap-4 mb-4">
+          <div className="flex flex-wrap gap-4 mb-4">
             <button
               onClick={() => setSearchMode('event')}
               className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${searchMode === 'event'

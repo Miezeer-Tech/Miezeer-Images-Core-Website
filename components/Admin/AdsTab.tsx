@@ -35,6 +35,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
         adType: 'Image',
         sourceType: 'Upload',
         mediaUrl: '',
+        adCode: '',
         adTitle: '',
         adLink: '',
         adCTA: 'Learn More',
@@ -58,6 +59,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
             adType: 'Image',
             sourceType: 'Upload',
             mediaUrl: '',
+            adCode: '',
             adTitle: '',
             adLink: '',
             adCTA: 'Learn More',
@@ -576,6 +578,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                         <div className="flex gap-2">
                                             <button type="button" onClick={() => setFormData({ ...formData, adType: 'Image' })} className={`flex-1 py-2 rounded-lg border text-sm font-medium ${formData.adType === 'Image' ? 'bg-primary text-black border-primary' : 'bg-transparent text-gray-400 border-white/10'}`}>Image</button>
                                             <button type="button" onClick={() => setFormData({ ...formData, adType: 'Video' })} className={`flex-1 py-2 rounded-lg border text-sm font-medium ${formData.adType === 'Video' ? 'bg-primary text-black border-primary' : 'bg-transparent text-gray-400 border-white/10'}`}>Video</button>
+                                            <button type="button" onClick={() => setFormData({ ...formData, adType: 'Google' })} className={`flex-1 py-2 rounded-lg border text-sm font-medium ${formData.adType === 'Google' ? 'bg-primary text-black border-primary' : 'bg-transparent text-gray-400 border-white/10'}`}>Google</button>
                                         </div>
                                     </div>
                                     {formData.adType === 'Video' && (
@@ -591,11 +594,21 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
 
                                 <div>
                                     <label className="block text-xs font-bold text-gray-500 uppercase mb-2">
-                                        {formData.adType === 'Image' ? 'Image Source' : formData.sourceType === 'YouTube' ? 'YouTube Link' : 'Video File'}
+                                        {formData.adType === 'Google' ? 'Google Ad Code' : formData.adType === 'Image' ? 'Image Source' : formData.sourceType === 'YouTube' ? 'YouTube Link' : 'Video File'}
                                     </label>
 
                                     {/* Upload Input for File based Image or Video */}
-                                    {(formData.adType === 'Image' || formData.sourceType === 'Upload') && formData.sourceType !== 'YouTube' ? (
+                                    {formData.adType === 'Google' ? (
+                                        <div className="relative">
+                                            <textarea
+                                                required
+                                                value={formData.adCode || ''}
+                                                onChange={(e) => setFormData({ ...formData, adCode: e.target.value })}
+                                                className="w-full h-32 bg-black/40 border border-white/10 rounded-lg p-3 text-white focus:border-primary outline-none font-mono text-xs"
+                                                placeholder="Paste Google AdSense HTML/JS snippet here..."
+                                            />
+                                        </div>
+                                    ) : (formData.adType === 'Image' || formData.sourceType === 'Upload') && formData.sourceType !== 'YouTube' ? (
                                         <div className="border-2 border-dashed border-white/10 rounded-xl p-6 text-center hover:border-primary/50 transition-colors bg-white/5 cursor-pointer" onClick={() => fileInputRef.current?.click()}>
                                             <input
                                                 type="file"
@@ -631,10 +644,20 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                         </div>
                                     )}
 
-                                    {/* VISUAL PREVIEW AREA */}
-                                    {formData.mediaUrl && (
-                                        <div className="mt-4 w-full rounded-lg bg-black/50 overflow-hidden border border-white/10 flex items-center justify-center relative">
-                                            {formData.adType === 'Video' ? (
+                                     {/* VISUAL PREVIEW AREA */}
+                                     {formData.adType === 'Google' && formData.adCode ? (
+                                         <div className="mt-4 w-full rounded-lg bg-white overflow-hidden border border-white/10 flex items-center justify-center relative min-h-[150px]">
+                                             <div className="absolute top-2 right-2 bg-black/70 px-2 py-1 rounded text-xs text-white z-10">Preview</div>
+                                             <iframe 
+                                                 srcDoc={formData.adCode} 
+                                                 style={{ width: '100%', height: '100%', minHeight: '150px', border: 'none' }} 
+                                                 title="Ad Preview"
+                                                 sandbox="allow-scripts allow-same-origin allow-popups"
+                                             />
+                                         </div>
+                                     ) : formData.mediaUrl ? (
+                                         <div className="mt-4 w-full rounded-lg bg-black/50 overflow-hidden border border-white/10 flex items-center justify-center relative">
+                                             {formData.adType === 'Video' ? (
                                                 formData.sourceType === 'YouTube' ? (
                                                     <div className="aspect-video w-full">
                                                         <iframe
@@ -654,7 +677,7 @@ export const AdsTab: React.FC<AdsTabProps> = ({ campaigns, setCampaigns, collect
                                             )}
                                             <div className="absolute top-2 right-2 bg-black/70 px-2 py-1 rounded text-xs text-white">Preview</div>
                                         </div>
-                                    )}
+                                    ) : null}
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-4">

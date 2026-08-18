@@ -1,0 +1,11 @@
+firebase-functions>=0.1.0
+firebase-admin>=6.2.0
+google-cloud-firestore
+google-cloud-storage
+numpy
+opencv-python-headless
+Requests
+insightface
+onnxruntime
+scipy
+Pillow

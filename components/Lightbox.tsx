@@ -56,7 +56,7 @@ export const Lightbox: React.FC<LightboxProps> = ({
 
     // Preload Ad Content immediately when lightbox opens (smoother playback)
     useEffect(() => {
-        if (adCampaign && adCampaign.mediaUrl && adCampaign.status === 'Active') {
+        if (adCampaign && adCampaign.status === 'Active' && (adCampaign.mediaUrl || (adCampaign.adType === 'Google' && adCampaign.adCode))) {
             if (adCampaign.adType === 'Video' && adCampaign.sourceType !== 'YouTube') {
                 // Initialize video for background preloading
                 if (videoRef.current) {
@@ -68,6 +68,8 @@ export const Lightbox: React.FC<LightboxProps> = ({
                 const img = new Image();
                 img.src = adCampaign.mediaUrl;
                 setIsAdReady(true); // Image is usually fast or cached
+            } else if (adCampaign.adType === 'Google') {
+                setIsAdReady(true); // Google ad is ready immediately
             }
         }
     }, [adCampaign]);
@@ -151,7 +153,10 @@ export const Lightbox: React.FC<LightboxProps> = ({
             // This also BYPASSES popup blockers because it's a direct user-initiated action (click) 
             // within the same window context.
 
-            const proxyUrl = `/api/proxy-download?url=${encodeURIComponent(activeItem.url)}&filename=${encodeURIComponent(filename)}&_t=${Date.now()}`;
+            // Bypass Firebase Hosting limits (32MB) for videos by routing directly to Cloud Run
+            const proxyUrl = isVideoItem
+                ? `https://proxydownload-bvjxkmriwa-uc.a.run.app/?url=${encodeURIComponent(activeItem.url)}&filename=${encodeURIComponent(filename)}&_t=${Date.now()}`
+                : `/api/proxy-download?url=${encodeURIComponent(activeItem.url)}&filename=${encodeURIComponent(filename)}&_t=${Date.now()}`;
 
             const link = document.createElement('a');
             link.href = proxyUrl;
@@ -184,8 +189,8 @@ export const Lightbox: React.FC<LightboxProps> = ({
             const duration = Math.max(1, adCampaign.duration || 10);
             setTimeLeft(duration);
             setIsAdPlaying(true);
-            // If it's an image, it's already ready. If video, onPlay will set it.
-            if (adCampaign.adType === 'Image') setIsAdReady(true);
+            // If it's an image or google ad, it's already ready. If video, onPlay will set it.
+            if (adCampaign.adType === 'Image' || adCampaign.adType === 'Google') setIsAdReady(true);
 
             setIsMuted(false);
             countdownStarted.current = false;
@@ -258,7 +263,16 @@ export const Lightbox: React.FC<LightboxProps> = ({
                         </div>
 
                         <div className="relative flex-1 bg-gray-900 flex items-center justify-center overflow-hidden">
-                            {adCampaign.adType === 'Video' ? (
+                            {adCampaign.adType === 'Google' && adCampaign.adCode ? (
+                                <div className="w-full h-full bg-white flex items-center justify-center">
+                                    <iframe 
+                                        srcDoc={adCampaign.adCode} 
+                                        style={{ width: '100%', height: '100%', border: 'none' }} 
+                                        title="Advertisement"
+                                        sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+                                    />
+                                </div>
+                            ) : adCampaign.adType === 'Video' ? (
                                 adCampaign.sourceType === 'YouTube' ? (
                                     <div className="w-full h-full">
                                         <iframe
@@ -372,7 +386,7 @@ export const Lightbox: React.FC<LightboxProps> = ({
 
                     {video ? (
                         <div className="relative w-full h-full flex items-center justify-center bg-black rounded-lg overflow-hidden shadow-2xl animate-slide-up">
-                            <video src={video.url} controls autoPlay className="max-w-full max-h-[80vh] w-auto h-auto object-contain" />
+                            <video src={video.url} controls autoPlay playsInline className="max-w-full max-h-[80vh] w-auto h-auto object-contain" />
                         </div>
                     ) : (
                         <div className="relative w-full h-full flex items-center justify-center animate-slide-up p-4">
